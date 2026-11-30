@@ -29,19 +29,26 @@ jobs:
     if: github.event_name == 'schedule'
     # if: github.event_name == 'pull_request'
     runs-on: [self-hosted, linux, x64]
+    defaults:
+      run:
+        # explicit bash => "bash -eo pipefail", so a failing test is not masked by "| tee"
+        shell: bash
     steps:
       - name: Check Command
         run: |
           docker --version
           curl --version
           jq --version
-      
+
       - name: Clone ci-test
+        id: clone
         run: |
           rm -rf ${{ env.CI_TEST_DIR }}
           git clone ${{ env.CI_TEST_REPO }}
 
       - name: Check basic compose
+        id: n-compose-it
+        if: ${{ !cancelled() }}
         run: |
           cd ${{ env.CI_TEST_DIR }}
 
@@ -51,6 +58,8 @@ jobs:
           } 2>&1 | tee -a "$RUNNER_TEMP/daily-it.log"
 
       - name: Run basic tests
+        id: n-basic
+        if: ${{ !cancelled() }}
         run: |
           cd ${{ env.CI_TEST_DIR }}
 
@@ -69,9 +78,12 @@ jobs:
             ./ci-test-it.sh --test TestReSynchronization
             ./ci-test-it.sh --test TestMultiAmfRegistration
             ./ci-test-it.sh --test TestRequestTwoPDUSessions
+            ./ci-test-it.sh --test TestServiceProxy
           } 2>&1 | tee -a "$RUNNER_TEMP/daily-it.log"
 
       - name: Run basic non3gpp tests
+        id: n-non3gpp
+        if: ${{ !cancelled() }}
         run: |
           cd ${{ env.CI_TEST_DIR }}
 
@@ -81,6 +93,8 @@ jobs:
           } 2>&1 | tee -a "$RUNNER_TEMP/daily-it.log"
 
       - name: Run basic DC tests
+        id: n-dc
+        if: ${{ !cancelled() }}
         run: |
           cd ${{ env.CI_TEST_DIR }}
 
@@ -91,6 +105,8 @@ jobs:
           } 2>&1 | tee -a "$RUNNER_TEMP/daily-it.log"
 
       - name: Check E2E basic compose
+        id: n-compose-e2e-basic
+        if: ${{ !cancelled() }}
         run: |
           cd ${{ env.CI_TEST_DIR }}
 
@@ -100,12 +116,18 @@ jobs:
           } 2>&1 | tee -a "$RUNNER_TEMP/daily-it.log"
 
       - name: Run E2E basic tests
+        id: n-e2e-basic
+        if: ${{ !cancelled() }}
         run: |
           cd ${{ env.CI_TEST_DIR }}
 
-          ./ci-test-e2e-basic.sh --test TestRegPduCharging 2>&1 | tee -a "$RUNNER_TEMP/daily-it.log"
+          {
+            ./ci-test-e2e-basic.sh --test TestRegPduCharging
+          } 2>&1 | tee -a "$RUNNER_TEMP/daily-it.log"
 
       - name: Check E2E ULCL compose
+        id: n-compose-e2e-ulcl
+        if: ${{ !cancelled() }}
         run: |
           cd ${{ env.CI_TEST_DIR }}
 
@@ -115,6 +137,8 @@ jobs:
           } 2>&1 | tee -a "$RUNNER_TEMP/daily-it.log"
 
       - name: Run E2E ULCL tests
+        id: n-e2e-ulcl
+        if: ${{ !cancelled() }}
         run: |
           cd ${{ env.CI_TEST_DIR }}
 
@@ -123,53 +147,177 @@ jobs:
             ./ci-test-e2e-ulcl.sh --test TestULCLMultiPathUe
           } 2>&1 | tee -a "$RUNNER_TEMP/daily-it.log"
 
-      - name: Notify Discord on failure
-        if: failure()
+      # ---------- OAuth: run the same tests again with NRF oauth enabled ----------
+      - name: Enable OAuth
+        id: o-enable
+        if: ${{ !cancelled() && steps.clone.outcome == 'success' }}
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          ./script/oauth.sh -e 2>&1 | tee -a "$RUNNER_TEMP/daily-it-oauth.log"
+
+      - name: Check basic compose (OAuth)
+        id: o-compose-it
+        if: ${{ !cancelled() && steps.o-enable.outcome == 'success' }}
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          {
+            docker compose -f "$CI_COMPOSE_IT_FILE" up -d --wait --wait-timeout "$TIMEOUT"
+            docker compose -f "$CI_COMPOSE_IT_FILE" down
+          } 2>&1 | tee -a "$RUNNER_TEMP/daily-it-oauth.log"
+
+      - name: Run basic tests (OAuth)
+        id: o-basic
+        if: ${{ !cancelled() && steps.o-enable.outcome == 'success' }}
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          {
+            ./ci-test-it.sh --test TestRegistration
+            ./ci-test-it.sh --test TestDeregistration
+            ./ci-test-it.sh --test TestGUTIRegistration
+            ./ci-test-it.sh --test TestEAPAKAPrimeAuthentication
+            ./ci-test-it.sh --test TestDuplicateRegistration
+            ./ci-test-it.sh --test TestServiceRequest
+            ./ci-test-it.sh --test TestPDUSessionReleaseRequest
+            ./ci-test-it.sh --test TestNasReroute
+            ./ci-test-it.sh --test TestN2Handover
+            ./ci-test-it.sh --test TestXnHandover
+            ./ci-test-it.sh --test TestPaging
+            ./ci-test-it.sh --test TestReSynchronization
+            ./ci-test-it.sh --test TestMultiAmfRegistration
+            ./ci-test-it.sh --test TestRequestTwoPDUSessions
+            ./ci-test-it.sh --test TestServiceProxy
+          } 2>&1 | tee -a "$RUNNER_TEMP/daily-it-oauth.log"
+
+      - name: Run basic non3gpp tests (OAuth)
+        id: o-non3gpp
+        if: ${{ !cancelled() && steps.o-enable.outcome == 'success' }}
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          {
+            ./ci-test-it.sh --test TestN3iwf
+            ./ci-test-it.sh --test TestTngf
+          } 2>&1 | tee -a "$RUNNER_TEMP/daily-it-oauth.log"
+
+      - name: Run basic DC tests (OAuth)
+        id: o-dc
+        if: ${{ !cancelled() && steps.o-enable.outcome == 'success' }}
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          {
+            ./ci-test-it.sh --test TestDC
+            ./ci-test-it.sh --test TestDynamicDC
+            ./ci-test-it.sh --test TestXnDcHandover
+          } 2>&1 | tee -a "$RUNNER_TEMP/daily-it-oauth.log"
+
+      - name: Check E2E basic compose (OAuth)
+        id: o-compose-e2e-basic
+        if: ${{ !cancelled() && steps.o-enable.outcome == 'success' }}
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          {
+            docker compose -f "$CI_COMPOSE_E2E_BASIC_FILE" up -d --wait --wait-timeout "$TIMEOUT"
+            docker compose -f "$CI_COMPOSE_E2E_BASIC_FILE" down
+          } 2>&1 | tee -a "$RUNNER_TEMP/daily-it-oauth.log"
+
+      - name: Run E2E basic tests (OAuth)
+        id: o-e2e-basic
+        if: ${{ !cancelled() && steps.o-enable.outcome == 'success' }}
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          {
+            ./ci-test-e2e-basic.sh --test TestRegPduCharging
+          } 2>&1 | tee -a "$RUNNER_TEMP/daily-it-oauth.log"
+
+      - name: Check E2E ULCL compose (OAuth)
+        id: o-compose-e2e-ulcl
+        if: ${{ !cancelled() && steps.o-enable.outcome == 'success' }}
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          {
+            docker compose -f "$CI_COMPOSE_E2E_ULCL_FILE" up -d --wait --wait-timeout "$TIMEOUT"
+            docker compose -f "$CI_COMPOSE_E2E_ULCL_FILE" down
+          } 2>&1 | tee -a "$RUNNER_TEMP/daily-it-oauth.log"
+
+      - name: Run E2E ULCL tests (OAuth)
+        id: o-e2e-ulcl
+        if: ${{ !cancelled() && steps.o-enable.outcome == 'success' }}
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          {
+            ./ci-test-e2e-ulcl.sh --test TestULCLTrafficInfluence
+            ./ci-test-e2e-ulcl.sh --test TestULCLMultiPathUe
+          } 2>&1 | tee -a "$RUNNER_TEMP/daily-it-oauth.log"
+
+      - name: Notify Discord
+        if: ${{ !cancelled() }}
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_ADMIN_USER_ID: ${{ secrets.DISCORD_ADMIN_USER_ID }}
           DISCORD_MENTION_ROLE_ID: ${{ secrets.DISCORD_MENTION_ROLE_ID }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          NORMAL_OK: ${{ steps.clone.outcome == 'success' && steps.n-compose-it.outcome == 'success' && steps.n-basic.outcome == 'success' && steps.n-non3gpp.outcome == 'success' && steps.n-dc.outcome == 'success' && steps.n-compose-e2e-basic.outcome == 'success' && steps.n-e2e-basic.outcome == 'success' && steps.n-compose-e2e-ulcl.outcome == 'success' && steps.n-e2e-ulcl.outcome == 'success' }}
+          OAUTH_OK: ${{ steps.o-enable.outcome == 'success' && steps.o-compose-it.outcome == 'success' && steps.o-basic.outcome == 'success' && steps.o-non3gpp.outcome == 'success' && steps.o-dc.outcome == 'success' && steps.o-compose-e2e-basic.outcome == 'success' && steps.o-e2e-basic.outcome == 'success' && steps.o-compose-e2e-ulcl.outcome == 'success' && steps.o-e2e-ulcl.outcome == 'success' }}
         run: |
           DATE="$(TZ=Asia/Taipei date +%F)"
-          LOG="$RUNNER_TEMP/daily-it.log"
-          TAIL="$RUNNER_TEMP/daily-it-fail.log"
-          if [ -s "$LOG" ]; then
-            tail -c 40000 "$LOG" > "$TAIL"
-          else
-            echo "No captured log (failed before any test output). See run: $RUN_URL" > "$TAIL"
+          status() { [ "$1" = "true" ] && echo "✅ passed" || echo "❌ failed"; }
+          SUMMARY="$(printf 'Daily IT: %s\nDaily IT (OAuth): %s' "$(status "$NORMAL_OK")" "$(status "$OAUTH_OK")")"
+
+          if [ "$NORMAL_OK" = "true" ] && [ "$OAUTH_OK" = "true" ]; then
+            curl -sf -X POST "$DISCORD_WEBHOOK_URL" \
+              -H "Content-Type: application/json" \
+              -d "$(jq -n \
+                --arg tn "✅ $DATE" \
+                --arg uid "$DISCORD_ADMIN_USER_ID" \
+                --arg rid "$DISCORD_MENTION_ROLE_ID" \
+                --arg sum "$SUMMARY" \
+                --arg url "$RUN_URL" \
+                '{thread_name: $tn,
+                  content: "<@\($uid)> <@&\($rid)>\nAll passed\n\($sum)\nRun: \($url)",
+                  allowed_mentions: {parse: [], roles: [$rid], users: [$uid]}}')"
+            exit 0
           fi
+
+          # attach the tail of the log of each failed phase
+          FILES=()
+          N=0
+          ATTACHED=""
+          attach() {  # $1: phase ok flag, $2: log name
+            [ "$1" = "true" ] && return 0
+            local log="$RUNNER_TEMP/$2.log" tail="$RUNNER_TEMP/$2-fail.log"
+            if [ -s "$log" ]; then
+              tail -c 40000 "$log" > "$tail"
+            else
+              echo "No captured log (failed before any test output). See run: $RUN_URL" > "$tail"
+            fi
+            FILES+=(-F "files[$N]=@${tail};type=text/plain;filename=$2-fail.log")
+            ATTACHED="$ATTACHED $2-fail.log"
+            N=$((N + 1))
+          }
+          attach "$NORMAL_OK" daily-it
+          attach "$OAUTH_OK" daily-it-oauth
+
           PAYLOAD="$(jq -n \
             --arg tn "❌ $DATE" \
             --arg uid "$DISCORD_ADMIN_USER_ID" \
             --arg rid "$DISCORD_MENTION_ROLE_ID" \
+            --arg sum "$SUMMARY" \
             --arg url "$RUN_URL" \
+            --arg logs "${ATTACHED# }" \
             '{thread_name: $tn,
-              content: "<@\($uid)> <@&\($rid)>\nDaily IT failed\nRun: \($url)\nLog: daily-it-fail.log (attached)",
+              content: "<@\($uid)> <@&\($rid)>\nDaily IT failed\n\($sum)\nRun: \($url)\nLog: \($logs) (attached)",
               allowed_mentions: {parse: [], roles: [$rid], users: [$uid]}}')"
           curl -sf -X POST "$DISCORD_WEBHOOK_URL" \
             -F "payload_json=$PAYLOAD" \
-            -F "files[0]=@${TAIL};type=text/plain;filename=daily-it-fail.log"
-
-      - name: Notify Discord on success
-        if: success()
-        env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          DISCORD_ADMIN_USER_ID: ${{ secrets.DISCORD_ADMIN_USER_ID }}
-          DISCORD_MENTION_ROLE_ID: ${{ secrets.DISCORD_MENTION_ROLE_ID }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          DATE="$(TZ=Asia/Taipei date +%F)"
-          curl -sf -X POST "$DISCORD_WEBHOOK_URL" \
-            -H "Content-Type: application/json" \
-            -d "$(jq -n \
-              --arg tn "✅ $DATE" \
-              --arg uid "$DISCORD_ADMIN_USER_ID" \
-              --arg rid "$DISCORD_MENTION_ROLE_ID" \
-              --arg url "$RUN_URL" \
-              '{thread_name: $tn,
-                content: "<@\($uid)> <@&\($rid)>\nAll passed\nRun: \($url)",
-                allowed_mentions: {parse: [], roles: [$rid], users: [$uid]}}')"
+            "${FILES[@]}"
 
       - name: Cleanup docker resources
         if: always()
@@ -237,6 +385,123 @@ jobs:
           ./ci-test-it.sh --build --test TestReSynchronization
           ./ci-test-it.sh --build --test TestMultiAmfRegistration
           ./ci-test-it.sh --build --test TestRequestTwoPDUSessions
+          ./ci-test-it.sh --build --test TestServiceProxy
+
+      - name: Run basic non3gpp tests
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          ./ci-test-it.sh --build --test TestN3iwf
+          ./ci-test-it.sh --build --test TestTngf
+
+      - name: Run basic DC tests
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          ./ci-test-it.sh --build --test TestDC
+          ./ci-test-it.sh --build --test TestDynamicDC
+          ./ci-test-it.sh --build --test TestXnDcHandover
+
+      - name: Check E2E basic compose
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          docker compose -f "$BUILD_COMPOSE_E2E_BASIC_FILE" up -d --wait --wait-timeout "$TIMEOUT"
+          docker compose -f "$BUILD_COMPOSE_E2E_BASIC_FILE" down
+
+      - name: Run E2E basic tests
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          ./ci-test-e2e-basic.sh --build --test TestRegPduCharging
+
+      - name: Check E2E ULCL compose
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          docker compose -f "$BUILD_COMPOSE_E2E_ULCL_FILE" up -d --wait --wait-timeout "$TIMEOUT"
+          docker compose -f "$BUILD_COMPOSE_E2E_ULCL_FILE" down
+
+      - name: Run E2E ULCL tests
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          ./ci-test-e2e-ulcl.sh --build --test TestULCLTrafficInfluence
+          ./ci-test-e2e-ulcl.sh --build --test TestULCLMultiPathUe
+
+      - name: Cleanup docker resources
+        if: always()
+        run: |
+          docker system prune -a -f
+          docker volume prune -a -f
+
+      - name: Clean up clone repositories
+        if: always()
+        run: |
+          rm -rf ${{ env.CI_TEST_DIR }}
+
+  it-oauth:
+    name: IT (OAuth)
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, linux, x64]
+    steps:
+      - name: Check Command
+        run: |
+          docker --version
+          curl --version
+          jq --version
+
+      - name: Clone free5gc/ci-test & init free5gc
+        run: |
+          rm -rf ${{ env.CI_TEST_DIR }}
+          git clone ${{ env.CI_TEST_REPO }}
+          cd ${{ env.CI_TEST_DIR }}
+          git clone ${{ env.FREE5GC_REPO }}
+          cd ${{ env.CI_TEST_FREE5GC_DIR }}
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch origin pull/${{ github.event.pull_request.number }}/head:pr-${{ github.event.pull_request.number }}
+            git checkout pr-${{ github.event.pull_request.number }}
+          fi
+          git submodule update --init
+
+      - name: Enable OAuth
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          ./script/oauth.sh -e
+
+      - name: Build Base Images
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          make
+
+      - name: Check basic compose
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          docker compose -f "$BUILD_COMPOSE_IT_FILE" up -d --wait --wait-timeout "$TIMEOUT"
+          docker compose -f "$BUILD_COMPOSE_IT_FILE" down
+
+      - name: Run basic tests
+        run: |
+          cd ${{ env.CI_TEST_DIR }}
+
+          ./ci-test-it.sh --build --test TestRegistration
+          ./ci-test-it.sh --build --test TestDeregistration
+          ./ci-test-it.sh --build --test TestGUTIRegistration
+          ./ci-test-it.sh --build --test TestEAPAKAPrimeAuthentication
+          ./ci-test-it.sh --build --test TestDuplicateRegistration
+          ./ci-test-it.sh --build --test TestServiceRequest
+          ./ci-test-it.sh --build --test TestPDUSessionReleaseRequest
+          ./ci-test-it.sh --build --test TestNasReroute
+          ./ci-test-it.sh --build --test TestN2Handover
+          ./ci-test-it.sh --build --test TestXnHandover
+          ./ci-test-it.sh --build --test TestPaging
+          ./ci-test-it.sh --build --test TestReSynchronization
+          ./ci-test-it.sh --build --test TestMultiAmfRegistration
+          ./ci-test-it.sh --build --test TestRequestTwoPDUSessions
+          ./ci-test-it.sh --build --test TestServiceProxy
 
       - name: Run basic non3gpp tests
         run: |
