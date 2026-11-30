@@ -17,11 +17,9 @@ cscope.*
 .DS_Store
 
 # debug
-testkeylog/
 log/
 *.log
 *.pcap
-config/test/smfcfg.test.yaml
 
 # build
 bin/
@@ -38,6 +36,3 @@ free5gc.zip
 
 # cert
 cert/*.pem
-
-# ./test.sh All
-testing_output/
