@@ -11,8 +11,8 @@ import (
 
 // N3IWFAdapter applies global fields to n3iwfcfg.yaml (docs/global-mapping.md §1).
 //
-//   - plmn: n3iwfInformation.globalN3IWFID.plmnID,
-//     n3iwfInformation.supportedTAList[*].broadcastPlmnList[*].plmnID
+//   - plmn: n3iwfInformation.globalN3IWFID.plmnId,
+//     n3iwfInformation.supportedTAList[*].broadcastPlmnList[*].plmnId
 //   - tac:  n3iwfInformation.supportedTAList[*].tac
 //   - snssaiList: ...broadcastPlmnList[*].taiSliceSupportList[*].snssai (value mapping)
 //   - logger, timeouts (idleTimeout only): see applyCommon
@@ -54,8 +54,8 @@ func (N3IWFAdapter) Apply(g *global.Global, cfg *n3iwffactory.Config, r *Recorde
 				info.GlobalN3IWFID.PLMNID = &n3iwffactory.PLMNID{}
 			}
 			id := info.GlobalN3IWFID.PLMNID
-			Set(r, N3IWF, base+".globalN3IWFID.plmnID.mcc", &id.Mcc, p.Mcc)
-			Set(r, N3IWF, base+".globalN3IWFID.plmnID.mnc", &id.Mnc, p.Mnc)
+			Set(r, N3IWF, base+".globalN3IWFID.plmnId.mcc", &id.Mcc, p.Mcc)
+			Set(r, N3IWF, base+".globalN3IWFID.plmnId.mnc", &id.Mnc, p.Mnc)
 		}
 		for i := range info.SupportedTAList {
 			ta := &info.SupportedTAList[i]
@@ -70,8 +70,8 @@ func (N3IWFAdapter) Apply(g *global.Global, cfg *n3iwffactory.Config, r *Recorde
 					if bp.PLMNID == nil {
 						bp.PLMNID = &n3iwffactory.PLMNID{}
 					}
-					Set(r, N3IWF, bpPath+".plmnID.mcc", &bp.PLMNID.Mcc, p.Mcc)
-					Set(r, N3IWF, bpPath+".plmnID.mnc", &bp.PLMNID.Mnc, p.Mnc)
+					Set(r, N3IWF, bpPath+".plmnId.mcc", &bp.PLMNID.Mcc, p.Mcc)
+					Set(r, N3IWF, bpPath+".plmnId.mnc", &bp.PLMNID.Mnc, p.Mnc)
 				}
 				for k := range bp.TAISliceSupportList {
 					s := &bp.TAISliceSupportList[k].SNSSAI

@@ -12,7 +12,7 @@ import (
 //
 //   - plmn:     DefaultPlmnId. NFs that register without a PlmnList (AUSF,
 //     UDM, UDR, PCF, CHF, NEF, SCP) get this PLMN at the NRF.
-//   - mongodb:  MongoDBName, MongoDBUrl (flat, capitalised keys)
+//   - mongodb:  mongodb.name and mongodb.url
 //   - nrf:      NRF has no nrfUri. Its own SBI is not overwritten; instead the
 //     global endpoint must match it, otherwise every other NF would point to
 //     an address the NRF does not serve.
@@ -60,9 +60,13 @@ func (NRFAdapter) Apply(g *global.Global, cfg *nrffactory.Config, r *Recorder) e
 		IdleTimeout:     &c.IdleTimeout,
 		ReadIdleTimeout: &c.ReadIdleTimeout,
 		PingTimeout:     &c.PingTimeout,
-		MongoName:       &c.MongoDBName,
-		MongoUrl:        &c.MongoDBUrl,
-		// MongoPath "" selects the flat MongoDBName/MongoDBUrl paths.
+		MongoPath:       "mongodb",
+	}
+	if c.MongoDB == nil && g.MongoDB != nil {
+		c.MongoDB = &nrffactory.MongoDB{}
+	}
+	if c.MongoDB != nil {
+		f.MongoName, f.MongoUrl = &c.MongoDB.Name, &c.MongoDB.Url
 	}
 	if c.Sbi != nil {
 		f.SbiScheme = &c.Sbi.Scheme

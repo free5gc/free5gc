@@ -128,8 +128,7 @@ func newNRFConfig() *nrffactory.Config {
 	return &nrffactory.Config{
 		Configuration: &nrffactory.Configuration{
 			Sbi:           &nrffactory.Sbi{Scheme: "http", RegisterIPv4: "127.0.0.10", Port: 8000},
-			MongoDBName:   "free5gc",
-			MongoDBUrl:    "mongodb://127.0.0.1:27017",
+			MongoDB:       &nrffactory.MongoDB{Name: "free5gc", Url: "mongodb://127.0.0.1:27017"},
 			DefaultPlmnId: models.PlmnId{Mcc: "208", Mnc: "93"},
 		},
 		Logger: &nrffactory.Logger{Level: "info"},
@@ -208,8 +207,8 @@ func TestNRFApplyFields(t *testing.T) {
 		{NF: adapter.NRF, Path: "DefaultPlmnId.mnc", Old: "93", New: "01"},
 		{NF: adapter.NRF, Path: "logger.level", Old: "info", New: "warn"},
 		{NF: adapter.NRF, Path: "pingTimeout", Old: "<unset>", New: "5s"},
-		{NF: adapter.NRF, Path: "MongoDBName", Old: "free5gc", New: "db2"},
-		{NF: adapter.NRF, Path: "MongoDBUrl", Old: "mongodb://127.0.0.1:27017", New: "mongodb://db:27017"},
+		{NF: adapter.NRF, Path: "mongodb.name", Old: "free5gc", New: "db2"},
+		{NF: adapter.NRF, Path: "mongodb.url", Old: "mongodb://127.0.0.1:27017", New: "mongodb://db:27017"},
 	}, r.Changes)
 }
 
@@ -504,7 +503,7 @@ func TestN3IWFApply(t *testing.T) {
 	assert.Equal(t, uint16(135), info.GlobalN3IWFID.N3IWFID, "n3iwfID kept")
 	ta := info.SupportedTAList[0]
 	assert.Equal(t, "00ABCD", ta.TAC)
-	assert.Equal(t, n3iwffactory.PLMNID{Mcc: "001", Mnc: "01"}, *ta.BroadcastPLMNList[0].PLMNID, "missing plmnID created")
+	assert.Equal(t, n3iwffactory.PLMNID{Mcc: "001", Mnc: "01"}, *ta.BroadcastPLMNList[0].PLMNID, "missing plmnId created")
 	assert.Equal(t, n3iwffactory.SNSSAIItem{SST: 2, SD: "000001"}, ta.BroadcastPLMNList[0].TAISliceSupportList[0].SNSSAI)
 	assert.Equal(t, n3iwffactory.SNSSAIItem{SST: 1, SD: "112233"}, ta.BroadcastPLMNList[0].TAISliceSupportList[1].SNSSAI)
 	assert.Contains(t, r.Changes, adapter.Change{
@@ -538,7 +537,7 @@ func TestN3IWFApplyEdgeCases(t *testing.T) {
 			"only idleTimeout exists on N3IWF")
 	})
 
-	t.Run("missing global plmnID is created", func(t *testing.T) {
+	t.Run("missing global plmnId is created", func(t *testing.T) {
 		cfg := newN3IWFConfig()
 		cfg.Configuration.N3IWFInfo.GlobalN3IWFID.PLMNID = nil
 		require.NoError(t, adapter.N3IWFAdapter{}.Apply(&global.Global{Plmn: &models.PlmnId{Mcc: "001", Mnc: "01"}}, cfg, &adapter.Recorder{}))
@@ -585,7 +584,7 @@ func TestTNGFApplySstConversion(t *testing.T) {
 		"SST 10 is written as one uppercase hex digit")
 	assert.Contains(t, r.Changes, adapter.Change{
 		NF:   adapter.TNGF,
-		Path: "TNGFInformation.SupportedTAList[0].BroadcastPLMNList[0].TAISliceSupportList[1].SNSSAI.SST",
+		Path: "TNGFInformation.SupportedTAList[0].BroadcastPLMNList[0].TAISliceSupportList[1].SNSSAI.sst",
 		Old:  "1", New: "A",
 	})
 }
