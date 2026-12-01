@@ -21,8 +21,8 @@ type commonFields struct {
 	SbiScheme *string // configuration.sbi.scheme
 	NrfUri    *string // configuration.nrfUri
 
-	MongoName *string // configuration.mongodb.name (NRF: MongoDBName)
-	MongoUrl  *string // configuration.mongodb.url  (NRF: MongoDBUrl)
+	MongoName *string // configuration.mongodb.name
+	MongoUrl  *string // configuration.mongodb.url
 	MongoPath string  // path prefix for the change log, e.g. "mongodb"
 }
 
@@ -61,9 +61,6 @@ func applyCommon(g *global.Global, nf NFName, f commonFields, r *Recorder) {
 	}
 	if m := g.MongoDB; m != nil {
 		name, url := f.MongoPath+".name", f.MongoPath+".url"
-		if f.MongoPath == "" { // NRF keeps both fields at the top level
-			name, url = "MongoDBName", "MongoDBUrl"
-		}
 		if m.Name != nil && f.MongoName != nil {
 			Set(r, nf, name, f.MongoName, *m.Name)
 		}

@@ -218,10 +218,10 @@ func TestAllNFsFullGlobal(t *testing.T) {
 	}
 	w.UPF.Logger.Level = "debug"
 
-	// NRF: DefaultPlmnId, flat MongoDB fields, scheme, logger, idle. No nrfUri.
+	// NRF: DefaultPlmnId, MongoDB fields, scheme, logger, idle. No nrfUri.
 	n := w.NRF.Configuration
 	n.DefaultPlmnId = plmn
-	n.MongoDBName, n.MongoDBUrl = mongoName, mongoURL
+	n.MongoDB.Name, n.MongoDB.Url = mongoName, mongoURL
 	n.Sbi.Scheme = "https"
 	n.IdleTimeout = &idle
 	w.NRF.Logger.Level = "debug"
@@ -361,7 +361,7 @@ func TestAllNFsFullGlobal(t *testing.T) {
 	assert.Contains(t, string(nssf), "http://localhost:8084/nnrf-nfm/v1/nf-instances", "foreign NRF kept")
 	tngf, err := os.ReadFile(filepath.Join(out, "tngfcfg.yaml"))
 	require.NoError(t, err)
-	assert.Contains(t, string(tngf), `SST: "2"`)
+	assert.Contains(t, string(tngf), `sst: "2"`)
 }
 
 func TestAllNFsAdapterErrors(t *testing.T) {
@@ -413,8 +413,8 @@ func TestAllNFsMongoDBPartialOverride(t *testing.T) {
 	require.NoError(t, err)
 
 	got := decodeAll(t, out)
-	assert.Equal(t, "mongodb://db:27017", got.NRF.Configuration.MongoDBUrl)
-	assert.Equal(t, "free5gc", got.NRF.Configuration.MongoDBName, "name not provided, kept")
+	assert.Equal(t, "mongodb://db:27017", got.NRF.Configuration.MongoDB.Url)
+	assert.Equal(t, "free5gc", got.NRF.Configuration.MongoDB.Name, "name not provided, kept")
 	assert.Equal(t, "mongodb://db:27017", got.UDR.Configuration.Mongodb.Url)
 	assert.Equal(t, "mongodb://db:27017", got.BSF.Configuration.MongoDB.Url)
 
@@ -422,8 +422,8 @@ func TestAllNFsMongoDBPartialOverride(t *testing.T) {
 	for _, c := range res.Changes {
 		paths = append(paths, string(c.NF)+":"+c.Path)
 	}
-	// Exactly the NFs with a database: nrf (flat key), udr, pcf, chf, bsf.
+	// Exactly the NFs with a database: nrf, udr, pcf, chf, bsf.
 	assert.ElementsMatch(t, []string{
-		"nrf:MongoDBUrl", "udr:mongodb.url", "pcf:mongodb.url", "chf:mongodb.url", "bsf:mongodb.url",
+		"nrf:mongodb.url", "udr:mongodb.url", "pcf:mongodb.url", "chf:mongodb.url", "bsf:mongodb.url",
 	}, paths)
 }

@@ -15,8 +15,8 @@ import (
 // TNGFAdapter applies global fields to tngfcfg.yaml (docs/global-mapping.md §1).
 // TNGF uses capitalised YAML keys.
 //
-//   - plmn: TNGFInformation.GlobalTNGFID.PLMNID,
-//     TNGFInformation.SupportedTAList[*].BroadcastPLMNList[*].PLMNID
+//   - plmn: TNGFInformation.GlobalTNGFID.plmnId,
+//     TNGFInformation.SupportedTAList[*].BroadcastPLMNList[*].plmnId
 //   - tac:  TNGFInformation.SupportedTAList[*].TAC
 //   - snssaiList: ...BroadcastPLMNList[*].TAISliceSupportList[*].SNSSAI (value
 //     mapping). TNGF stores SST as a single hex digit, so only SST 0..15 can be
@@ -85,8 +85,8 @@ func (TNGFAdapter) Apply(g *global.Global, cfg *tngffactory.Config, r *Recorder)
 	const base = "TNGFInformation"
 	if p := g.Plmn; p != nil {
 		id := &info.GlobalTNGFID.PLMNID
-		Set(r, TNGF, base+".GlobalTNGFID.PLMNID.MCC", &id.Mcc, p.Mcc)
-		Set(r, TNGF, base+".GlobalTNGFID.PLMNID.MNC", &id.Mnc, p.Mnc)
+		Set(r, TNGF, base+".GlobalTNGFID.plmnId.mcc", &id.Mcc, p.Mcc)
+		Set(r, TNGF, base+".GlobalTNGFID.plmnId.mnc", &id.Mnc, p.Mnc)
 	}
 	for i := range info.SupportedTAList {
 		ta := &info.SupportedTAList[i]
@@ -98,8 +98,8 @@ func (TNGFAdapter) Apply(g *global.Global, cfg *tngffactory.Config, r *Recorder)
 			bp := &ta.BroadcastPLMNList[j]
 			bpPath := fmt.Sprintf("%s.BroadcastPLMNList[%d]", taPath, j)
 			if p := g.Plmn; p != nil {
-				Set(r, TNGF, bpPath+".PLMNID.MCC", &bp.PLMNID.Mcc, p.Mcc)
-				Set(r, TNGF, bpPath+".PLMNID.MNC", &bp.PLMNID.Mnc, p.Mnc)
+				Set(r, TNGF, bpPath+".plmnId.mcc", &bp.PLMNID.Mcc, p.Mcc)
+				Set(r, TNGF, bpPath+".plmnId.mnc", &bp.PLMNID.Mnc, p.Mnc)
 			}
 			for k := range bp.TAISliceSupportList {
 				s := &bp.TAISliceSupportList[k].SNSSAI
@@ -110,9 +110,9 @@ func (TNGFAdapter) Apply(g *global.Global, cfg *tngffactory.Config, r *Recorder)
 				}
 				sPath := fmt.Sprintf("%s.TAISliceSupportList[%d].SNSSAI", bpPath, k)
 				if to.Sst != sst {
-					Set(r, TNGF, sPath+".SST", &s.SST, sstText[to.Sst])
+					Set(r, TNGF, sPath+".sst", &s.SST, sstText[to.Sst])
 				}
-				Set(r, TNGF, sPath+".SD", &s.SD, to.Sd)
+				Set(r, TNGF, sPath+".sd", &s.SD, to.Sd)
 			}
 		}
 	}
