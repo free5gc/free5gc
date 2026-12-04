@@ -123,6 +123,7 @@ jobs:
 
           {
             ./ci-test-e2e-basic.sh --test TestRegPduCharging
+            ./ci-test-e2e-basic.sh --test TestRatingGroupCoreRestart
           } 2>&1 | tee -a "$RUNNER_TEMP/daily-it.log"
 
       - name: Check E2E ULCL compose
@@ -233,6 +234,7 @@ jobs:
 
           {
             ./ci-test-e2e-basic.sh --test TestRegPduCharging
+            ./ci-test-e2e-basic.sh --test TestRatingGroupCoreRestart
           } 2>&1 | tee -a "$RUNNER_TEMP/daily-it-oauth.log"
 
       - name: Check E2E ULCL compose (OAuth)
@@ -414,6 +416,7 @@ jobs:
           cd ${{ env.CI_TEST_DIR }}
 
           ./ci-test-e2e-basic.sh --build --test TestRegPduCharging
+          ./ci-test-e2e-basic.sh --build --test TestRatingGroupCoreRestart
 
       - name: Check E2E ULCL compose
         run: |
@@ -530,6 +533,7 @@ jobs:
           cd ${{ env.CI_TEST_DIR }}
 
           ./ci-test-e2e-basic.sh --build --test TestRegPduCharging
+          ./ci-test-e2e-basic.sh --build --test TestRatingGroupCoreRestart
 
       - name: Check E2E ULCL compose
         run: |
