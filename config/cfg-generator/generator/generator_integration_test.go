@@ -275,9 +275,15 @@ func TestEndToEndStrict(t *testing.T) {
 			out := t.TempDir()
 			require.NoError(t, os.WriteFile(filepath.Join(out, "bsfcfg.yaml"), []byte("hand written\n"), 0o600))
 			before := snapshot(t, out)
+			input := writeAllInput(t, tc.global)
+			if tc.global == sliceNotApplied {
+				// Without the AMF block NSSF has no slice anchor.
+				input = writeFile(t, "input.yaml",
+					tc.global+"\n"+testfixture.NFBlocks(t, "upf", "nrf", "nssf", "bsf"))
+			}
 
 			res, err := generator.Run(generator.Options{
-				InputPath: writeAllInput(t, tc.global),
+				InputPath: input,
 				OutDir:    out,
 				Strict:    tc.strict,
 				DryRun:    tc.dryRun,

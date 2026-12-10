@@ -53,22 +53,30 @@ func testInput(t *testing.T, global string, names ...string) string {
 }
 
 const (
-	// globalNotApplied requests slices absent from NSSF configuration.
+	// globalNotApplied requests slices; with notAppliedInput NSSF has no AMF
+	// block to map them from and reports them as not applied.
 	globalNotApplied = `global:
   snssaiList:
     - {sst: 3, sd: "222222"}
     - {sst: 4, sd: "333333"}`
 	// globalAllApplied also reaches BSF through its configurable PLMN list.
 	globalAllApplied  = "global:\n  plmn: {mcc: \"001\", mnc: \"01\"}"
-	nssfNotAppliedOut = "[not applied] nssf: snssaiList: global [{3 222222} {4 333333}] not applied (NSSF slice references require an explicit mapping)\n"
+	nssfNotAppliedOut = "[not applied] nssf: snssaiList: global [{3 222222} {4 333333}] not applied (NSSF slices are mapped through the AMF block, which is missing)\n"
 	strictErrOut      = "[strict] 1 global value(s) not applied; nothing written (run without --strict to accept)\n"
 )
 
+// notAppliedInput omits the AMF block, so NSSF has no slice anchor.
+func notAppliedInput(t *testing.T) string {
+	t.Helper()
+	return testInput(t, globalNotApplied, "upf", "nrf", "nssf", "bsf")
+}
+
 func TestCLINotAppliedGoesToStderrAndDoesNotFail(t *testing.T) {
-	code, stdout, stderr := runCLI("-i", allInput(t, globalNotApplied), "-o", t.TempDir())
+	code, stdout, stderr := runCLI("-i", notAppliedInput(t), "-o", t.TempDir())
 	assert.Equal(t, 0, code, "stderr: %s", stderr)
 	assert.Equal(t, nssfNotAppliedOut, stderr)
-	assert.Regexp(t, `\n\d+ change\(s\), 1 not applied, wrote \[upfcfg.yaml nrfcfg.yaml amfcfg.yaml`, stdout)
+	assert.Regexp(t, `(?m)^\d+ change\(s\), 1 not applied, wrote \[upfcfg.yaml nrfcfg.yaml nssfcfg.yaml bsfcfg.yaml\]`,
+		stdout)
 }
 
 func TestCLIStrict(t *testing.T) {
@@ -123,7 +131,11 @@ func TestCLIStrict(t *testing.T) {
 			require.NoError(t, os.WriteFile(filepath.Join(out, "bsfcfg.yaml"), []byte("hand written\n"), 0o600))
 			before := dirSnapshot(t, out)
 
-			code, stdout, stderr := runCLI(append([]string{"-i", allInput(t, tc.global), "-o", out}, tc.extra...)...)
+			in := allInput(t, tc.global)
+			if tc.global == globalNotApplied {
+				in = notAppliedInput(t)
+			}
+			code, stdout, stderr := runCLI(append([]string{"-i", in, "-o", out}, tc.extra...)...)
 			assert.Equal(t, tc.wantCode, code, "stderr: %s", stderr)
 			assert.Equal(t, tc.wantStderr, stderr)
 			if tc.wantSummary == "" {

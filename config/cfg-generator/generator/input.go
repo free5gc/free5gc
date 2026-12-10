@@ -115,7 +115,7 @@ func (in *Input) Units() []*adapter.Unit {
 		adapter.Bind[udrfactory.Config](adapter.UDRAdapter{}, in.UDR),
 		adapter.Bind[pcffactory.Config](adapter.PCFAdapter{}, in.PCF),
 		adapter.Bind[udmfactory.Config](adapter.UDMAdapter{}, in.UDM),
-		adapter.Bind[nssffactory.Config](adapter.NSSFAdapter{}, in.NSSF),
+		adapter.Bind[nssffactory.Config](adapter.NSSFAdapter{Anchor: adapter.AMFSliceAnchor(in.AMF)}, in.NSSF),
 		adapter.Bind[ausffactory.Config](adapter.AUSFAdapter{}, in.AUSF),
 		adapter.Bind[chffactory.Config](adapter.CHFAdapter{}, in.CHF),
 		adapter.Bind[neffactory.Config](adapter.NEFAdapter{}, in.NEF),

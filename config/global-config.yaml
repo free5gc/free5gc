@@ -15,8 +15,8 @@
 #
 # Supported NFs: all except webui (webconsole), which still reads
 # config/webuicfg.yaml directly. PCF/BSF registration values require their
-# companion PR binaries. NSSF slice references remain in its NF block;
-# missing global slices are reported as not applied (strict mode fails).
+# companion PR binaries. NSSF follows the AMF block: references to AMF's
+# slices and home PLMN are replaced; demo, foreign-TA and roaming data are kept.
 
 global:
   plmn: # home PLMN, applied to every NF that carries a PLMN

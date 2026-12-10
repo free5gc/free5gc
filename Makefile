@@ -12,7 +12,6 @@ CFG_GENERATOR = cfg-generator
 CFG_GENERATOR_PATH = config/cfg-generator
 CFG_GENERATOR_GO_FILES = $(shell find $(CFG_GENERATOR_PATH) -name "*.go" ! -name "*_test.go") $(CFG_GENERATOR_PATH)/go.mod
 GLOBAL_CONFIG ?= config/global-config.yaml
-GLOBAL_CONFIG_STRICT ?= 0
 
 NF_GO_FILES = $(shell find $(GO_SRC_PATH)/$(%) -name "*.go" ! -name "*_test.go")
 WEBCONSOLE_GO_FILES = $(shell find $(WEBCONSOLE) -name "*.go" ! -name "*_test.go")
@@ -62,7 +61,7 @@ vpath %.go $(addprefix $(GO_SRC_PATH)/, $(GO_NF))
 $(CFG_GENERATOR): $(GO_BIN_PATH)/$(CFG_GENERATOR)
 
 generate-config: $(CFG_GENERATOR)
-	./$(GO_BIN_PATH)/$(CFG_GENERATOR) -i "$(GLOBAL_CONFIG)" -o ./config $(if $(filter 1,$(GLOBAL_CONFIG_STRICT)),--strict)
+	./$(GO_BIN_PATH)/$(CFG_GENERATOR) -i "$(GLOBAL_CONFIG)" -o ./config --strict
 
 $(GO_BIN_PATH)/$(CFG_GENERATOR): $(CFG_GENERATOR_GO_FILES)
 	@echo "Start building $(@F)...."

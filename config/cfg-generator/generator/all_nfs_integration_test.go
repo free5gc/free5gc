@@ -19,7 +19,6 @@ import (
 	ausffactory "github.com/free5gc/ausf/pkg/factory"
 	bsffactory "github.com/free5gc/bsf/pkg/factory"
 	chffactory "github.com/free5gc/chf/pkg/factory"
-	"github.com/free5gc/config/cfg-generator/adapter"
 	"github.com/free5gc/config/cfg-generator/generator"
 	"github.com/free5gc/config/cfg-generator/internal/testfixture"
 	upffactory "github.com/free5gc/go-upf/pkg/factory"
@@ -48,9 +47,9 @@ var allFiles = []string{
 const fullGlobalAll = `global:
   plmn: {mcc: 001, mnc: 01}
   tac: 00ABCD
-  snssaiList:
-    - {sst: 1, sd: 000001}
-    - {sst: 2, sd: 000002}
+  snssaiList: # not used by the sample NSSF's demo slices, see TestSliceOverrideReachesNSSF
+    - {sst: 1, sd: 0000AA}
+    - {sst: 2, sd: 0000BB}
   dnnList: [ims]
   nrf: {scheme: https, host: 127.0.0.10, port: 8000}
   sbiScheme: https
@@ -196,16 +195,13 @@ func TestAllNFsFullGlobal(t *testing.T) {
 	require.NoError(t, err)
 	requireAcceptedByNFs(t, out)
 
-	assert.Equal(t, []adapter.NotApplied{{
-		NF: adapter.NSSF, Item: "snssaiList", Reason: "NSSF slice references require an explicit mapping",
-		Requested: "[{1 000001} {2 000002}]",
-	}}, res.NotApplied)
+	assert.Empty(t, res.NotApplied)
 
 	w, err := generator.Load(writeAllInput(t, ""))
 	require.NoError(t, err)
 
 	plmn := models.PlmnId{Mcc: "001", Mnc: "01"}
-	s1, s2 := models.Snssai{Sst: 1, Sd: "000001"}, models.Snssai{Sst: 2, Sd: "000002"}
+	s1, s2 := models.Snssai{Sst: 1, Sd: "0000AA"}, models.Snssai{Sst: 2, Sd: "0000BB"}
 	idle := 30 * time.Second
 	nrfURI := "https://127.0.0.10:8000"
 	mongoName, mongoURL := "free5gc2", "mongodb://db.local:27017"
@@ -293,8 +289,26 @@ func TestAllNFsFullGlobal(t *testing.T) {
 	au.NrfUri, au.Sbi.Scheme, au.IdleTimeout = nrfURI, "https", &idle
 	w.AUSF.Logger.Level = "debug"
 
-	// NSSF: home PLMN lists; NRF URI prefixes; S-NSSAI not applied.
+	// NSSF: home PLMN lists; NRF URI prefixes; AMF's sample slices
+	// (010203, 112233) wherever they appear. The sample uses them only in the
+	// home supported list and nsiList; TAs and roaming data use other PLMNs.
 	ns := w.NSSF.Configuration
+	remap := func(s *models.Snssai) {
+		switch *s {
+		case models.Snssai{Sst: 1, Sd: "010203"}:
+			*s = s1
+		case models.Snssai{Sst: 1, Sd: "112233"}:
+			*s = s2
+		}
+	}
+	for i := range ns.SupportedNssaiInPlmnList {
+		for j := range ns.SupportedNssaiInPlmnList[i].SupportedSnssaiList {
+			remap(&ns.SupportedNssaiInPlmnList[i].SupportedSnssaiList[j])
+		}
+	}
+	for i := range ns.NsiList {
+		remap(ns.NsiList[i].Snssai)
+	}
 	for i := range ns.SupportedPlmnList {
 		ns.SupportedPlmnList[i] = plmn
 	}
@@ -328,8 +342,8 @@ func TestAllNFsFullGlobal(t *testing.T) {
 		for j := range ta.BroadcastPLMNList {
 			bp := &ta.BroadcastPLMNList[j]
 			*bp.PLMNID = n3iwffactory.PLMNID{Mcc: plmn.Mcc, Mnc: plmn.Mnc}
-			bp.TAISliceSupportList[0].SNSSAI = n3iwffactory.SNSSAIItem{SST: 1, SD: "000001"}
-			bp.TAISliceSupportList[1].SNSSAI = n3iwffactory.SNSSAIItem{SST: 2, SD: "000002"}
+			bp.TAISliceSupportList[0].SNSSAI = n3iwffactory.SNSSAIItem{SST: 1, SD: "0000AA"}
+			bp.TAISliceSupportList[1].SNSSAI = n3iwffactory.SNSSAIItem{SST: 2, SD: "0000BB"}
 		}
 	}
 	ni.IdleTimeout = &idle
@@ -344,8 +358,8 @@ func TestAllNFsFullGlobal(t *testing.T) {
 		for j := range ta.BroadcastPLMNList {
 			bp := &ta.BroadcastPLMNList[j]
 			bp.PLMNID.Mcc, bp.PLMNID.Mnc = plmn.Mcc, plmn.Mnc
-			bp.TAISliceSupportList[0].SNSSAI.SST, bp.TAISliceSupportList[0].SNSSAI.SD = "1", "000001"
-			bp.TAISliceSupportList[1].SNSSAI.SST, bp.TAISliceSupportList[1].SNSSAI.SD = "2", "000002"
+			bp.TAISliceSupportList[0].SNSSAI.SST, bp.TAISliceSupportList[0].SNSSAI.SD = "1", "0000AA"
+			bp.TAISliceSupportList[1].SNSSAI.SST, bp.TAISliceSupportList[1].SNSSAI.SD = "2", "0000BB"
 		}
 	}
 	tg.IdleTimeout = &idle
@@ -382,9 +396,16 @@ func TestAllNFsAdapterErrors(t *testing.T) {
 		},
 		{
 			name:   "SST beyond one hex digit",
-			global: "global:\n  snssaiList:\n    - {sst: 1, sd: \"000001\"}\n    - {sst: 16, sd: \"000002\"}",
+			global: "global:\n  snssaiList:\n    - {sst: 1, sd: \"0000AA\"}\n    - {sst: 16, sd: \"0000BB\"}",
 			wantMsg: []string{
 				"[adapter] tngf: global SST 16 cannot be represented by TNGF",
+			},
+		},
+		{
+			name:   "global slice collides with an NSSF demo slice that has its own NSI",
+			global: "global:\n  snssaiList:\n    - {sst: 1, sd: \"000001\"}\n    - {sst: 1, sd: \"112233\"}",
+			wantMsg: []string{
+				"[adapter] nssf: nsiList[1] and nsiList[6] both describe S-NSSAI {1 000001} after slice mapping",
 			},
 		},
 		{

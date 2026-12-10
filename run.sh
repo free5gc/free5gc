@@ -12,10 +12,9 @@ SCP_ENABLE=0
 # cfg-generator renders config/<nf>cfg.yaml from the global config before any
 # NF starts. Override the input with: GLOBAL_CONFIG=/path/to/file ./run.sh
 # Refuse to start when a global value cannot reach an NF (e.g. slices absent
-# from NSSF configuration) with: GLOBAL_CONFIG_STRICT=1 ./run.sh
+# from NSSF configuration); no config files are written in that case.
 CFG_GENERATOR="./bin/cfg-generator"
 GLOBAL_CONFIG="${GLOBAL_CONFIG:-./config/global-config.yaml}"
-GLOBAL_CONFIG_STRICT="${GLOBAL_CONFIG_STRICT:-0}"
 CONFIG_DIR="./config"
 
 PID_LIST=()
@@ -75,18 +74,13 @@ function generate_config()
         echo "[ERRO] Global config ${GLOBAL_CONFIG} not found"
         return 1
     fi
-    local strict_flag=()
-    if [ "${GLOBAL_CONFIG_STRICT}" = "1" ]; then
-        strict_flag=(--strict)
-    fi
     echo "Generating NF configs from ${GLOBAL_CONFIG} into ${CONFIG_DIR}..."
-    "${CFG_GENERATOR}" -i "${GLOBAL_CONFIG}" -o "${CONFIG_DIR}" "${strict_flag[@]}"
+    "${CFG_GENERATOR}" -i "${GLOBAL_CONFIG}" -o "${CONFIG_DIR}" --strict
 }
 
 # Generate configs before anything is started; on failure no NF runs and the
 # generator's exit code is returned (1 input, 2 global, 3 adapter,
-# 4 NF validation, 5 publish, 6 global value not applied with
-# GLOBAL_CONFIG_STRICT=1).
+# 4 NF validation, 5 publish, 6 global value not applied).
 generate_config
 GENERATE_RC=$?
 if [ ${GENERATE_RC} -ne 0 ]; then

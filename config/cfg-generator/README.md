@@ -6,8 +6,8 @@ This is the single maintained input for the default deployment. The 15 default
 `config/<nf>cfg.yaml` files are generated locally, ignored by Git and not tracked.
 Run `make generate-config` to build the generator and render them without
 starting NFs; the root test entry scripts call this target automatically.
-`GLOBAL_CONFIG` selects another input; `GLOBAL_CONFIG_STRICT=1` enables strict
-application checks for both this target and `run.sh`.
+`GLOBAL_CONFIG` selects another input. Both this target and `run.sh` always
+run strict application checks.
 Omitted global fields preserve the corresponding NF values. An absent NF block
 produces no file for that NF. Webconsole still reads `config/webuicfg.yaml`.
 The `.test.yaml`, multi-AMF and multi-UPF files are scenario-specific test
@@ -36,9 +36,9 @@ SMF/UPF topology remain separate configuration.
 
 | Global field | Applied to |
 |---|---|
-| `plmn` | AMF home identities/TAIs; SMF PLMN list; AUSF first PLMN; NRF default PLMN; NSSF home PLMN lists; N3IWF/TNGF identity and broadcast PLMNs; BSF registration list |
+| `plmn` | AMF home identities/TAIs; SMF PLMN list; AUSF first PLMN; NRF default PLMN; NSSF entries and TAIs of the old home PLMN; N3IWF/TNGF identity and broadcast PLMNs; BSF registration list |
 | `tac` | Existing AMF TAIs and N3IWF/TNGF supported TAs |
-| `snssaiList` | Existing AMF, SMF, N3IWF and TNGF slice references |
+| `snssaiList` | Existing AMF, SMF, N3IWF and TNGF slice references; NSSF references to AMF's slices |
 | `dnnList` | Existing AMF, SMF and UPF DNN references; PCF registration list |
 | `nrf` | SBI clients' NRF URI and NSSF references using the old NRF prefix |
 | `sbiScheme` | NFs with SBI; N3IWF/TNGF/UPF have no such field |
@@ -54,14 +54,29 @@ Foreign NRFs, roaming PLMNs, addresses, routes and other per-NF settings remain
 in their NF blocks. Changing `global.nrf` also requires a matching NRF SBI block;
 the generator rejects an inconsistent endpoint rather than changing bind addresses.
 
-NSSF has richer slice and roaming mappings. The generator keeps those references
-as written in the NSSF block. If a requested global slice is absent from a NSSF
-supported-PLMN list, it reports `[not applied] nssf: snssaiList`.
-Update the NSSF block's supported slices and its NSI/TA/roaming mappings together.
-`GLOBAL_CONFIG_STRICT=1 ./run.sh` fails before writing any file when a global
-value is reported as not applied. Without strict mode the reason is printed and
-the unchanged NSSF configuration is published with the other NF configs.
-This check does not prove that the operator's NSI/TA/roaming mappings are correct.
+NSSF also holds demo slices, foreign TAs and roaming mappings, so it is not
+mapped by its own distinct values. The AMF block is the anchor: its home PLMN
+and its distinct slices, as written in the input, define what belongs to this
+deployment. AMF's i-th slice becomes the i-th global slice in the NSSF home
+supported list, `nsiList`, home-PLMN TAs (`taList`, `amfList`, `amfSetList`)
+and the serving side of `mappingListFromPlmn`. Other slices are kept. The PLMN
+is replaced only where it equals the old home PLMN; roaming partners
+(`homePlmnId`, `restrictedSnssaiList`) and other PLMNs are kept.
+
+Mapping can make NSSF entries collide with existing demo slices. Duplicate
+entries in a slice list are removed and logged. Two `nsiList` entries for the
+same slice stop generation, because NSSF would use only the first one; merge
+them in the NSSF block or pick another slice.
+
+The generator reports `[not applied] nssf: ...` when it cannot map safely: the
+input has no AMF block, or a requested non-standard slice is missing from the
+NSSF home supported list (AMF and NSSF blocks disagree). Without an AMF block
+the NSSF home PLMN is its only `supportedPlmnList` entry; with several entries
+the PLMN is also reported as not applied.
+`./run.sh` and `make generate-config` fail before writing any file when a global
+value is reported as not applied.
+Roaming partner data (`homeSnssai`, partner PLMNs) stays in the NSSF block and
+is maintained there.
 
 ## YAML and output
 

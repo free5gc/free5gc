@@ -179,11 +179,16 @@ check "upf natifname set on both DNNs" [ "$(grep -c 'natifname: eth9' "${BOX}/co
 # config_digest <sandbox>: one digest over every file name and content in config/.
 config_digest() { (cd "$1/config" && ls -A | sort && cat -- *) | sha256sum; }
 
-echo "Case 9: GLOBAL_CONFIG_STRICT=1 stops for unapplied NSSF slices (exit 6)"
+echo "Case 9: run.sh stops when NSSF lacks an AMF slice (exit 6)"
 BOX=$(new_sandbox strict)
-sed -i '0,/sd: "010203"/s//sd: "222222"/' "${BOX}/config/global-config.yaml"
+# Drop AMF's 010203 from the NSSF home supported list (its first use in the
+# nssf block), so NSSF cannot accept that slice.
+awk '/^nssf:/{n=1} /^ausf:/{n=0}
+     n && !done && /sd: 010203/ {sub(/sd: 010203/, "sd: 0A0A0A"); done=1} {print}' \
+    "${BOX}/config/global-config.yaml" > "${BOX}/edited.yaml" &&
+    mv "${BOX}/edited.yaml" "${BOX}/config/global-config.yaml"
 CONFIG_BEFORE=$(config_digest "${BOX}")
-run_sh "${BOX}" GLOBAL_CONFIG_STRICT=1
+run_sh "${BOX}"
 check "exit code 6 (got ${RC})" [ "${RC}" -eq 6 ]
 check "no NF started" [ "$(started)" -eq 0 ]
 check "config/ untouched (no file changed, no backup)" [ "$(config_digest "${BOX}")" = "${CONFIG_BEFORE}" ]
@@ -192,20 +197,34 @@ check "strict error shown" grep -qF '[strict] 1 global value(s) not applied' "${
 check "run.sh reports exit code 6" grep -qF 'Config generation failed (exit code 6)' "${BOX}/run.out"
 check "run.pid removed" [ ! -e "${BOX}/run.pid" ]
 
-echo "Case 10: same input without GLOBAL_CONFIG_STRICT still starts NFs"
-run_sh "${BOX}" GLOBAL_CONFIG_STRICT=0
-check "exit code 0 (got ${RC})" [ "${RC}" -eq 0 ]
-check "10 default NFs + upf started" [ "$(started)" -eq 11 ]
-check "not-applied item still shown" grep -qF '[not applied] nssf:' "${BOX}/run.out"
+echo "Case 10: make generate-config also rejects unapplied values without writing"
+(cd "${BOX}" && make --no-print-directory -f "${REPO_ROOT}/Makefile" \
+    CFG_GENERATOR_PATH="${GEN_DIR}" generate-config > make.out 2>&1)
+RC=$?
+check "make exits with an error (got ${RC})" [ "${RC}" -eq 2 ]
+check "config/ untouched by make" [ "$(config_digest "${BOX}")" = "${CONFIG_BEFORE}" ]
+check "make shows the not-applied item" grep -qF '[not applied] nssf: snssaiList:' "${BOX}/make.out"
+check "make shows the strict error" grep -qF '[strict] 1 global value(s) not applied' "${BOX}/make.out"
+check "no NF started" [ "$(started)" -eq 0 ]
 
-echo "Case 11: GLOBAL_CONFIG_STRICT=1 with every value applied starts NFs"
+echo "Case 11: every global value applied starts NFs"
 BOX=$(new_sandbox strictok)
-run_sh "${BOX}" GLOBAL_CONFIG_STRICT=1
+run_sh "${BOX}"
 check "exit code 0 (got ${RC})" [ "${RC}" -eq 0 ]
 check "10 default NFs + upf started" [ "$(started)" -eq 11 ]
 check "summary reports 0 not applied" grep -q 'change(s), 0 not applied, wrote' "${BOX}/run.out"
 
-echo "Case 12: existing hand-written configs are still backed up"
+echo "Case 12: a global slice override reaches NSSF, so strict mode starts NFs"
+BOX=$(new_sandbox slices)
+sed -i '0,/sd: "010203"/s//sd: "222222"/' "${BOX}/config/global-config.yaml"
+run_sh "${BOX}"
+check "exit code 0 (got ${RC})" [ "${RC}" -eq 0 ]
+check "10 default NFs + upf started" [ "$(started)" -eq 11 ]
+check "nssf supported list uses the new slice" grep -qF 'nssf: supportedNssaiInPlmnList[0].supportedSnssaiList[0].sd: "010203" -> "222222"' "${BOX}/run.out"
+check "nssf NSI uses the new slice" grep -qE 'nssf: nsiList\[[0-9]+\]\.snssai\.sd: "010203" -> "222222"' "${BOX}/run.out"
+check "nssfcfg.yaml has no old slice" [ "$(grep -c 'sd: "\?010203' "${BOX}/config/nssfcfg.yaml")" -eq 0 ]
+
+echo "Case 13: existing hand-written configs are still backed up"
 BOX=$(new_sandbox migration)
 printf 'hand written\n' > "${BOX}/config/amfcfg.yaml"
 run_sh "${BOX}"
@@ -213,12 +232,12 @@ check "migration exit code 0 (got ${RC})" [ "${RC}" -eq 0 ]
 check "one hand-written config backed up" [ "$(count "${BOX}/config" '*cfg-*.bak.yaml')" -eq 1 ]
 check "backup preserves user content" grep -qx 'hand written' "${BOX}"/config/amfcfg-*.bak.yaml
 
-echo "Case 13: make generates missing configs and honors input/strict overrides"
+echo "Case 14: make generates missing configs and honors the input override"
 BOX=$(new_sandbox make)
 rm "${BOX}/bin/cfg-generator"
 sed 's/mcc: "208" # Mobile Country Code/mcc: "001" # Mobile Country Code/' \
     "${BOX}/config/global-config.yaml" > "${BOX}/alternate config.yaml"
-(cd "${BOX}" && GLOBAL_CONFIG="alternate config.yaml" GLOBAL_CONFIG_STRICT=1 \
+(cd "${BOX}" && GLOBAL_CONFIG="alternate config.yaml" \
     make --no-print-directory -f "${REPO_ROOT}/Makefile" CFG_GENERATOR_PATH="${GEN_DIR}" generate-config > make.out 2>&1)
 RC=$?
 check "make generate-config exit code 0 (got ${RC})" [ "${RC}" -eq 0 ]
@@ -226,7 +245,7 @@ check "make built the missing generator" [ -x "${BOX}/bin/cfg-generator" ]
 check "make generated all 15 configs" [ "$(grep -lFx "${MARKER}" "${BOX}"/config/*cfg.yaml | wc -l)" -eq 15 ]
 check "make used the alternate input" grep -q 'mcc: "001"' "${BOX}/config/bsfcfg.yaml"
 
-echo "Case 14: test entry points stop before networking when generation fails"
+echo "Case 15: test entry points stop before networking when generation fails"
 BOX=$(new_sandbox entrypoints)
 ENTRY_STUBS="${BOX}/entry-stubs"
 mkdir -p "${ENTRY_STUBS}"

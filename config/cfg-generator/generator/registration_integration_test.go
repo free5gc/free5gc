@@ -8,6 +8,7 @@ import (
 	bsffactory "github.com/free5gc/bsf/pkg/factory"
 	"github.com/free5gc/config/cfg-generator/adapter"
 	"github.com/free5gc/config/cfg-generator/generator"
+	nssffactory "github.com/free5gc/nssf/pkg/factory"
 	"github.com/free5gc/openapi/models"
 	pcffactory "github.com/free5gc/pcf/pkg/factory"
 	"github.com/stretchr/testify/assert"
@@ -32,30 +33,73 @@ func TestRegistrationSettingsReachNFLoaders(t *testing.T) {
 	assert.Equal(t, []models.PlmnId{{Mcc: "001", Mnc: "01"}}, bsf.GetPlmnList())
 }
 
-func TestSliceOverrideReportsNSSFGap(t *testing.T) {
+// TestSliceOverrideReachesNSSF changes the slices and the PLMN together and
+// checks, through the NF loaders, that AMF, SMF and NSSF agree on them.
+func TestSliceOverrideReachesNSSF(t *testing.T) {
 	input := writeAllInput(t, `global:
+  plmn: {mcc: "001", mnc: "01"}
   snssaiList:
     - {sst: 3, sd: "222222"}
     - {sst: 4, sd: "333333"}`)
 	out := t.TempDir()
-	before := snapshot(t, out)
 	res, err := generator.Run(generator.Options{InputPath: input, OutDir: out, Strict: true})
-	require.Error(t, err)
-	assert.Equal(t, 6, generator.ExitCode(err))
-	assert.Equal(t, before, snapshot(t, out), "strict failure must write no configs")
-	require.Len(t, res.NotApplied, 1)
-	assert.Equal(t, adapter.NSSF, res.NotApplied[0].NF)
-	assert.Equal(t, "snssaiList", res.NotApplied[0].Item)
+	require.NoError(t, err, "every slice is applied, so strict mode succeeds")
+	assert.Empty(t, res.NotApplied)
+	requireAcceptedByNFs(t, out)
+
+	want := []models.Snssai{{Sst: 3, Sd: "222222"}, {Sst: 4, Sd: "333333"}}
+	plmn := models.PlmnId{Mcc: "001", Mnc: "01"}
+	got := decodeAll(t, out)
+	assert.Equal(t, want, got.AMF.Configuration.PlmnSupportList[0].SNssaiList)
+	assert.Equal(t, want, []models.Snssai{
+		*got.SMF.Configuration.SNssaiInfo[0].SNssai, *got.SMF.Configuration.SNssaiInfo[1].SNssai,
+	})
+
+	nssf, err := nssffactory.ReadConfig(filepath.Join(out, "nssfcfg.yaml"))
+	require.NoError(t, err)
+	c := nssf.Configuration
+	require.Equal(t, plmn, *c.SupportedNssaiInPlmnList[0].PlmnId)
+	home := c.SupportedNssaiInPlmnList[0].SupportedSnssaiList
+	var nsis []models.Snssai
+	for _, nsi := range c.NsiList {
+		nsis = append(nsis, *nsi.Snssai)
+	}
+	for _, s := range want {
+		assert.Contains(t, home, s, "NSSF accepts the slice in the home PLMN")
+		assert.Contains(t, nsis, s, "NSSF finds an NSI for the slice")
+	}
+	for _, old := range []models.Snssai{{Sst: 1, Sd: "010203"}, {Sst: 1, Sd: "112233"}} {
+		assert.NotContains(t, home, old)
+		assert.NotContains(t, nsis, old)
+	}
 
 	original, err := generator.Load(input)
 	require.NoError(t, err)
-	_, err = generator.Run(generator.Options{InputPath: input, OutDir: out})
+	assert.Equal(t, original.NSSF.Configuration.TaList, c.TaList, "foreign TAs are kept")
+	assert.Equal(t, original.NSSF.Configuration.MappingListFromPlmn, c.MappingListFromPlmn,
+		"the sample roaming mappings do not use the deployment's slices")
+}
+
+// TestSliceOverrideDeduplicatesNSSFSupportedList maps a slice onto a demo
+// slice that NSSF already lists but that has no NSI of its own.
+func TestSliceOverrideDeduplicatesNSSFSupportedList(t *testing.T) {
+	input := writeAllInput(t, `global:
+  snssaiList:
+    - {sst: 2, sd: "000002"}
+    - {sst: 1, sd: "112233"}`)
+	out := t.TempDir()
+	res, err := generator.Run(generator.Options{InputPath: input, OutDir: out, Strict: true})
 	require.NoError(t, err)
-	actual := decodeAll(t, out)
-	assert.Equal(t, original.NSSF.Configuration.SupportedNssaiInPlmnList,
-		actual.NSSF.Configuration.SupportedNssaiInPlmnList, "NSSF references are not guessed")
-	assert.Equal(t, []models.Snssai{{Sst: 3, Sd: "222222"}, {Sst: 4, Sd: "333333"}},
-		actual.AMF.Configuration.PlmnSupportList[0].SNssaiList)
+	assert.Contains(t, res.Changes, adapter.Change{
+		NF: adapter.NSSF, Path: "supportedNssaiInPlmnList[0].supportedSnssaiList[4]",
+		Old: "{2 000002}", New: "<removed duplicate>",
+	})
+	nssf, err := nssffactory.ReadConfig(filepath.Join(out, "nssfcfg.yaml"))
+	require.NoError(t, err)
+	home := nssf.Configuration.SupportedNssaiInPlmnList[0].SupportedSnssaiList
+	assert.Equal(t, []models.Snssai{
+		{Sst: 2, Sd: "000002"}, {Sst: 1, Sd: "112233"}, {Sst: 1, Sd: "000003"}, {Sst: 2, Sd: "000001"},
+	}, home)
 }
 
 func TestMongoCredentialsDoNotReachChangeLog(t *testing.T) {
