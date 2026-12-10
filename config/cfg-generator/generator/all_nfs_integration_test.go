@@ -32,6 +32,7 @@ import (
 	tngffactory "github.com/free5gc/tngf/pkg/factory"
 	udmfactory "github.com/free5gc/udm/pkg/factory"
 	udrfactory "github.com/free5gc/udr/pkg/factory"
+	webuifactory "github.com/free5gc/webconsole/backend/factory"
 )
 
 // allFiles are the outputs for the sample NF blocks, in run.sh start order.
@@ -39,6 +40,7 @@ var allFiles = []string{
 	"upfcfg.yaml", "nrfcfg.yaml", "amfcfg.yaml", "smfcfg.yaml", "udrcfg.yaml",
 	"pcfcfg.yaml", "udmcfg.yaml", "nssfcfg.yaml", "ausfcfg.yaml", "chfcfg.yaml",
 	"nefcfg.yaml", "scpcfg.yaml", "bsfcfg.yaml", "n3iwfcfg.yaml", "tngfcfg.yaml",
+	"webuicfg.yaml",
 }
 
 // fullGlobalAll sets every global field. nrf matches the sample NRF SBI
@@ -102,6 +104,7 @@ func requireAcceptedByNFs(t *testing.T, dir string) {
 		"bsfcfg.yaml":   func(f string) error { _, err := bsffactory.ReadConfig(f); return err },
 		"n3iwfcfg.yaml": func(f string) error { _, err := n3iwffactory.ReadConfig(f); return err },
 		"tngfcfg.yaml":  func(f string) error { _, err := tngffactory.ReadConfig(f); return err },
+		"webuicfg.yaml": func(f string) error { _, err := webuifactory.ReadConfig(f); return err },
 	}
 	require.Len(t, loaders, len(allFiles))
 	for _, f := range allFiles {
@@ -126,6 +129,7 @@ type outputs struct {
 	BSF   *bsffactory.Config
 	N3IWF *n3iwffactory.Config
 	TNGF  *tngffactory.Config
+	WebUI *webuifactory.Config
 }
 
 func decodeAll(t *testing.T, dir string) outputs {
@@ -146,6 +150,7 @@ func decodeAll(t *testing.T, dir string) outputs {
 		BSF:   decodeFile[bsffactory.Config](t, p("bsfcfg.yaml")),
 		N3IWF: decodeFile[n3iwffactory.Config](t, p("n3iwfcfg.yaml")),
 		TNGF:  decodeFile[tngffactory.Config](t, p("tngfcfg.yaml")),
+		WebUI: decodeFile[webuifactory.Config](t, p("webuicfg.yaml")),
 	}
 }
 
@@ -167,6 +172,7 @@ func compareAll(t *testing.T, want *generator.Input, got outputs) {
 	sameConfig(t, "bsf", want.BSF, got.BSF)
 	sameConfig(t, "n3iwf", want.N3IWF, got.N3IWF)
 	sameConfig(t, "tngf", want.TNGF, got.TNGF)
+	sameConfig(t, "webui", want.WebUI, got.WebUI)
 }
 
 func TestAllNFsWithoutGlobal(t *testing.T) {
@@ -365,6 +371,12 @@ func TestAllNFsFullGlobal(t *testing.T) {
 	tg.IdleTimeout = &idle
 	w.TNGF.Logger.Level = "debug"
 
+	// WebUI: nrfUri, mongodb, logger; webServer.scheme is not an SBI.
+	wu := w.WebUI.Configuration
+	wu.NrfUri = nrfURI
+	wu.Mongodb.Name, wu.Mongodb.Url = mongoName, mongoURL
+	w.WebUI.Logger.Level = "debug"
+
 	compareAll(t, w, decodeAll(t, out))
 
 	// Spot-check the serialized text: leading zeros kept, NRF prefix kept for
@@ -443,8 +455,10 @@ func TestAllNFsMongoDBPartialOverride(t *testing.T) {
 	for _, c := range res.Changes {
 		paths = append(paths, string(c.NF)+":"+c.Path)
 	}
-	// Exactly the NFs with a database: nrf, udr, pcf, chf, bsf.
+	// Exactly the NFs with a database: nrf, udr, pcf, chf, bsf, webui.
 	assert.ElementsMatch(t, []string{
 		"nrf:mongodb.url", "udr:mongodb.url", "pcf:mongodb.url", "chf:mongodb.url", "bsf:mongodb.url",
+		"webui:mongodb.url",
 	}, paths)
+	assert.Equal(t, "free5gc", got.WebUI.Configuration.Mongodb.Name, "name not provided, kept")
 }

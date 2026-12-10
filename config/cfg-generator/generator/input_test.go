@@ -99,11 +99,11 @@ func TestLoadErrors(t *testing.T) {
 			wantMsg: `unsupported top-level key "amff"`,
 		},
 		{
-			name: "NF not supported yet (webui: webconsole not checked out)",
+			name: "NF without a generator adapter",
 			path: func(t *testing.T) string {
-				return writeFile(t, "in.yaml", "webui:\n  info: {}\n")
+				return writeFile(t, "in.yaml", "smsf:\n  info: {}\n")
 			},
-			wantMsg: `unsupported top-level key "webui"`,
+			wantMsg: `unsupported top-level key "smsf"`,
 		},
 		{
 			name: "NF block of wrong shape",

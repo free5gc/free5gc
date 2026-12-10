@@ -22,6 +22,7 @@ import (
 	tngffactory "github.com/free5gc/tngf/pkg/factory"
 	udmfactory "github.com/free5gc/udm/pkg/factory"
 	udrfactory "github.com/free5gc/udr/pkg/factory"
+	webuifactory "github.com/free5gc/webconsole/backend/factory"
 )
 
 // Input is the integrated input file: one YAML document whose top-level keys
@@ -30,7 +31,6 @@ import (
 // mnc "01" intact (a generic map would turn them into 4227 and 1).
 //
 // Every NF field is a pointer: an absent NF is nil and gets no output file.
-// webui is not supported yet: the webconsole submodule is not checked out.
 type Input struct {
 	Global *global.Global       `yaml:"global"`
 	UPF    *upffactory.Config   `yaml:"upf,omitempty"`
@@ -48,6 +48,7 @@ type Input struct {
 	BSF    *bsffactory.Config   `yaml:"bsf,omitempty"`
 	N3IWF  *n3iwffactory.Config `yaml:"n3iwf,omitempty"`
 	TNGF   *tngffactory.Config  `yaml:"tngf,omitempty"`
+	WebUI  *webuifactory.Config `yaml:"webui,omitempty"`
 }
 
 // supportedNFs lists the top-level keys accepted besides `global`.
@@ -57,6 +58,7 @@ var supportedNFs = map[string]bool{
 	string(adapter.UDM): true, string(adapter.NSSF): true, string(adapter.AUSF): true,
 	string(adapter.CHF): true, string(adapter.NEF): true, string(adapter.SCP): true,
 	string(adapter.BSF): true, string(adapter.N3IWF): true, string(adapter.TNGF): true,
+	string(adapter.WEBUI): true,
 }
 
 // Load reads and decodes the integrated input file.
@@ -123,6 +125,7 @@ func (in *Input) Units() []*adapter.Unit {
 		adapter.Bind[bsffactory.Config](adapter.BSFAdapter{}, in.BSF),
 		adapter.Bind[n3iwffactory.Config](adapter.N3IWFAdapter{}, in.N3IWF),
 		adapter.Bind[tngffactory.Config](adapter.TNGFAdapter{}, in.TNGF),
+		adapter.Bind[webuifactory.Config](adapter.WebUIAdapter{}, in.WebUI),
 	} {
 		if u != nil {
 			units = append(units, u)

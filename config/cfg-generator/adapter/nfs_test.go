@@ -25,6 +25,7 @@ import (
 	tngffactory "github.com/free5gc/tngf/pkg/factory"
 	udmfactory "github.com/free5gc/udm/pkg/factory"
 	udrfactory "github.com/free5gc/udr/pkg/factory"
+	webuifactory "github.com/free5gc/webconsole/backend/factory"
 )
 
 func TestAdapterMetadata(t *testing.T) {
@@ -46,6 +47,7 @@ func TestAdapterMetadata(t *testing.T) {
 		{"udm", "udmcfg.yaml", adapter.UDMAdapter{}.NF(), adapter.UDMAdapter{}.FileName()},
 		{"udr", "udrcfg.yaml", adapter.UDRAdapter{}.NF(), adapter.UDRAdapter{}.FileName()},
 		{"upf", "upfcfg.yaml", adapter.UPFAdapter{}.NF(), adapter.UPFAdapter{}.FileName()},
+		{"webui", "webuicfg.yaml", adapter.WebUIAdapter{}.NF(), adapter.WebUIAdapter{}.FileName()},
 	}
 	for _, tc := range cases {
 		assert.Equal(t, adapter.NFName(tc.nf), tc.gotNF)
@@ -93,6 +95,9 @@ func TestAdaptersNilGlobalAndMissingConfiguration(t *testing.T) {
 		},
 		"udr": func(g *global.Global, r *adapter.Recorder) error {
 			return adapter.UDRAdapter{}.Apply(g, &udrfactory.Config{}, r)
+		},
+		"webui": func(g *global.Global, r *adapter.Recorder) error {
+			return adapter.WebUIAdapter{}.Apply(g, &webuifactory.Config{}, r)
 		},
 	}
 	for nf, apply := range cases {

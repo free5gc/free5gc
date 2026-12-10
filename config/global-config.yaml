@@ -13,8 +13,7 @@
 #   in the NF's native format. Values covered by `global` are overwritten.
 #   An omitted NF block produces no new config for that NF.
 #
-# Supported NFs: all except webui (webconsole), which still reads
-# config/webuicfg.yaml directly. PCF/BSF registration values require their
+# Supported NFs: every NF block below, including webui (webconsole). PCF/BSF registration values require their
 # companion PR binaries. NSSF follows the AMF block: references to AMF's
 # slices and home PLMN are replaced; demo, foreign-TA and roaming data are kept.
 
@@ -35,7 +34,7 @@ global:
     host: 127.0.0.10
     port: 8000
   sbiScheme: http # SBI scheme of every NF: http or https
-  # mongodb: # database of nrf, udr, pcf, chf and bsf; omit to keep each NF's value
+  # mongodb: # database of nrf, udr, pcf, chf, bsf and webui; omit to keep each NF's value
   #   name: free5gc
   #   url: mongodb://127.0.0.1:27017 # the samples mix 127.0.0.1 and localhost
   logger: # applied to every NF; omit a field to keep each NF's value
@@ -1239,6 +1238,39 @@ tngf:
   # debugLevel: how detailed to output, value: trace, debug, info, warn, error, fatal, panic
   # ReportCaller: enable the caller report or not, value: true or false
   logger:
+    enable: true # true or false
+    level: info # how detailed to output, value: trace, debug, info, warn, error, fatal, panic
+    reportCaller: false # enable the caller report or not, value: true or false
+
+webui:
+  info:
+    version: 1.0.3
+    description: WebUI initial local configuration
+
+  configuration:
+    mongodb: # the mongodb connected by this webui
+      name: free5gc # name of the mongodb
+      url: mongodb://localhost:27017 # a valid URL of the mongodb
+    nrfUri: http://127.0.0.10:8000 # a valid URI of NRF
+    nrfCertPem: cert/nrf.pem # NRF Certificate, required when the NRF enables OAuth2
+    webServer:
+      scheme: http
+      ipv4Address: 0.0.0.0
+      port: 5000
+    billingServer:
+      enable: true
+      hostIPv4: 127.0.0.1
+      listenPort: 2121
+      portRange: # passive port range
+        start: 2123
+        end: 2130
+      basePath: /tmp/webconsole
+      port: 2122 # CGF's FTP server port (not used for now)
+      cert:
+        pem: cert/chf.pem
+        key: cert/chf.key
+
+  logger: # log output setting
     enable: true # true or false
     level: info # how detailed to output, value: trace, debug, info, warn, error, fatal, panic
     reportCaller: false # enable the caller report or not, value: true or false

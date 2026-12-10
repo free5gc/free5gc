@@ -53,4 +53,5 @@ config/scpcfg.yaml
 config/bsfcfg.yaml
 config/n3iwfcfg.yaml
 config/tngfcfg.yaml
+config/webuicfg.yaml
 config/*cfg-*.bak.yaml

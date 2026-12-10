@@ -34,6 +34,7 @@ const (
 	UDM   NFName = "udm"
 	UDR   NFName = "udr"
 	UPF   NFName = "upf"
+	WEBUI NFName = "webui"
 )
 
 // Adapter maps the global configuration onto one NF's config type T.

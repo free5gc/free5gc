@@ -2,14 +2,16 @@
 
 `config/global-config.yaml` contains shared values followed by the complete
 configuration of each NF. `run.sh` invokes the generator before starting any NF.
-This is the single maintained input for the default deployment. The 15 default
-`config/<nf>cfg.yaml` files are generated locally, ignored by Git and not tracked.
+This is the single maintained input for the default deployment. The 16 default
+`config/<nf>cfg.yaml` files (15 NFs and `webuicfg.yaml`) are generated locally, ignored by Git and not tracked.
 Run `make generate-config` to build the generator and render them without
 starting NFs; the root test entry scripts call this target automatically.
 `GLOBAL_CONFIG` selects another input. Both this target and `run.sh` always
 run strict application checks.
 Omitted global fields preserve the corresponding NF values. An absent NF block
-produces no file for that NF. Webconsole still reads `config/webuicfg.yaml`.
+produces no file for that NF. Webconsole reads the generated
+`config/webuicfg.yaml`: run `make generate-config` (or `./run.sh`) before
+starting it from a clean checkout.
 The `.test.yaml`, multi-AMF and multi-UPF files are scenario-specific test
 fixtures, not additional default-deployment inputs users must maintain.
 
@@ -40,11 +42,11 @@ SMF/UPF topology remain separate configuration.
 | `tac` | Existing AMF TAIs and N3IWF/TNGF supported TAs |
 | `snssaiList` | Existing AMF, SMF, N3IWF and TNGF slice references; NSSF references to AMF's slices |
 | `dnnList` | Existing AMF, SMF and UPF DNN references; PCF registration list |
-| `nrf` | SBI clients' NRF URI and NSSF references using the old NRF prefix |
-| `sbiScheme` | NFs with SBI; N3IWF/TNGF/UPF have no such field |
-| `mongodb` | NRF, UDR, PCF, CHF and BSF; only fields provided globally |
+| `nrf` | SBI clients' and WebUI's NRF URI; NSSF references using the old NRF prefix |
+| `sbiScheme` | NFs with SBI; N3IWF/TNGF/UPF have no such field; WebUI `webServer.scheme` is browser-facing and kept |
+| `mongodb` | NRF, UDR, PCF, CHF, BSF and WebUI; only fields provided globally |
 | `logger` | All NFs; only fields provided globally |
-| `timeouts` | SBI NFs; N3IWF/TNGF only support idle timeout; UPF is unchanged |
+| `timeouts` | SBI NFs; N3IWF/TNGF only support idle timeout; UPF and WebUI are unchanged |
 
 Slice and DNN replacement maps each NF's i-th distinct existing value to the
 i-th global value. Their counts must match; this renames existing references,
@@ -97,6 +99,7 @@ go build ./...
 make test-run-sh
 ```
 
-The Go integration tests feed generated configs into all 15 real NF loaders.
+The Go integration tests feed generated configs into all 15 real NF loaders
+and the webconsole loader.
 `test-run-sh` exercises startup ordering and failure handling with stub NF binaries;
 it does not start a real core network or a UE.
