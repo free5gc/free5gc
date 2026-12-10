@@ -10,12 +10,13 @@
 #   in the NF blocks. Field-to-path mapping: config/cfg-generator docs
 #   (global-mapping.md).
 # - NF blocks (`upf`, `nrf`, `amf`, ...): the full config of each NF, exactly
-#   as in the former config/<nf>cfg.yaml. Values covered by `global` are
-#   overwritten. Remove an NF block to keep that NF's hand-written config.
+#   in the NF's native format. Values covered by `global` are overwritten.
+#   An omitted NF block produces no new config for that NF.
 #
 # Supported NFs: all except webui (webconsole), which still reads
-# config/webuicfg.yaml directly. BSF hard-codes its PLMN and PCF its DNN list;
-# the generator warns when the global values differ.
+# config/webuicfg.yaml directly. PCF/BSF registration values require their
+# companion PR binaries. NSSF slice references remain in its NF block;
+# missing global slices are reported as not applied (strict mode fails).
 
 global:
   plmn: # home PLMN, applied to every NF that carries a PLMN

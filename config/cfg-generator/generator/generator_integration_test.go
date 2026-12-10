@@ -250,8 +250,11 @@ func TestEndToEndPublishFailureExitCode(t *testing.T) {
 // value fails the run before publish, and the result still lists it.
 func TestEndToEndStrict(t *testing.T) {
 	const (
-		plmnNotApplied = "global:\n  plmn: {mcc: \"001\", mnc: \"01\"}" // BSF hard-codes 208/93
-		plmnApplied    = "global:\n  plmn: {mcc: \"208\", mnc: \"93\"}"
+		sliceNotApplied = `global:
+  snssaiList:
+    - {sst: 3, sd: "222222"}
+    - {sst: 4, sd: "333333"}`
+		plmnApplied = "global:\n  plmn: {mcc: \"208\", mnc: \"93\"}"
 	)
 	cases := []struct {
 		name       string
@@ -262,10 +265,10 @@ func TestEndToEndStrict(t *testing.T) {
 		wantN      int
 		wantWrites bool
 	}{
-		{"strict, not applied", plmnNotApplied, true, false, 6, 1, false},
-		{"strict dry run, not applied", plmnNotApplied, true, true, 6, 1, false},
+		{"strict, not applied", sliceNotApplied, true, false, 6, 1, false},
+		{"strict dry run, not applied", sliceNotApplied, true, true, 6, 1, false},
 		{"strict, everything applied", plmnApplied, true, false, 0, 0, true},
-		{"not strict, not applied", plmnNotApplied, false, false, 0, 1, true},
+		{"not strict, not applied", sliceNotApplied, false, false, 0, 1, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

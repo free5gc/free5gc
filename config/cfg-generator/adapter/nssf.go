@@ -3,6 +3,7 @@ package adapter
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/free5gc/openapi/models"
@@ -19,8 +20,8 @@ import (
 //   - nrf:  nrfUri; nsiList[*].nsiInformationList[*].nrfId and
 //     amfSetList[*].nrfAmfSet are rewritten only when they start with the
 //     original nrfUri (other NRFs, e.g. localhost:8084, are kept).
-//   - snssaiList: not applied to NSSF (decision: NSSF slice data is much
-//     richer than AMF/SMF; §3).
+//   - snssaiList: richer NSSF slice references stay per-NF. Missing global
+//     slices are reported as not applied, so strict mode stops startup.
 //   - sbiScheme, logger, timeouts: see applyCommon
 type NSSFAdapter struct{}
 
@@ -36,6 +37,9 @@ func (NSSFAdapter) Apply(g *global.Global, cfg *nssffactory.Config, r *Recorder)
 	c := cfg.Configuration
 	if c == nil {
 		return errMissingConfiguration
+	}
+	if g.Snssais != nil && !nssfSupportsSlices(c, g.Snssais) {
+		r.NotApply(NSSF, "snssaiList", "NSSF slice references require an explicit mapping", fmt.Sprint(g.Snssais))
 	}
 
 	if p := g.Plmn; p != nil {
@@ -93,6 +97,20 @@ func (NSSFAdapter) Apply(g *global.Global, cfg *nssffactory.Config, r *Recorder)
 	}
 	applyCommon(g, NSSF, f, r)
 	return nil
+}
+
+func nssfSupportsSlices(c *nssffactory.Configuration, wanted []models.Snssai) bool {
+	if len(c.SupportedNssaiInPlmnList) == 0 {
+		return false
+	}
+	for _, plmn := range c.SupportedNssaiInPlmnList {
+		for _, snssai := range wanted {
+			if !slices.Contains(plmn.SupportedSnssaiList, snssai) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // replaceURIPrefix returns v with the URI prefix oldURI replaced by newURI.

@@ -11,8 +11,8 @@ SCP_ENABLE=0
 
 # cfg-generator renders config/<nf>cfg.yaml from the global config before any
 # NF starts. Override the input with: GLOBAL_CONFIG=/path/to/file ./run.sh
-# Refuse to start when a global value cannot reach an NF (e.g. a PLMN an NF
-# hard-codes) with: GLOBAL_CONFIG_STRICT=1 ./run.sh
+# Refuse to start when a global value cannot reach an NF (e.g. slices absent
+# from NSSF configuration) with: GLOBAL_CONFIG_STRICT=1 ./run.sh
 CFG_GENERATOR="./bin/cfg-generator"
 GLOBAL_CONFIG="${GLOBAL_CONFIG:-./config/global-config.yaml}"
 GLOBAL_CONFIG_STRICT="${GLOBAL_CONFIG_STRICT:-0}"

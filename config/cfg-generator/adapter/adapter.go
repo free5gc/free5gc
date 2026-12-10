@@ -8,10 +8,11 @@ package adapter
 
 import (
 	"fmt"
-
-	"gopkg.in/yaml.v2"
+	"net/url"
+	"strings"
 
 	"github.com/free5gc/config/cfg-generator/global"
+	"github.com/free5gc/config/cfg-generator/internal/yamlutil"
 )
 
 // NFName identifies an NF and is also its key in the integrated input file.
@@ -88,13 +89,9 @@ func Bind[T any](a Adapter[T], cfg *T) *Unit {
 // at every start. Decoding the serialized bytes also means we validate
 // exactly what the NF will read from disk.
 func validateCopy[T any](a Adapter[T], cfg *T) error {
-	data, err := yaml.Marshal(cfg)
+	cp, err := yamlutil.Clone(cfg)
 	if err != nil {
-		return fmt.Errorf("serialize for validation: %w", err)
-	}
-	cp := new(T)
-	if err = yaml.Unmarshal(data, cp); err != nil {
-		return fmt.Errorf("decode for validation: %w", err)
+		return err
 	}
 	return a.Validate(cp)
 }
@@ -111,51 +108,33 @@ func (c Change) String() string {
 	return fmt.Sprintf("%s: %s: %q -> %q", c.NF, c.Path, c.Old, c.New)
 }
 
-// Warning is a generic, free-form note about an NF config. Warnings never
-// fail a run. A global value that an NF cannot use is a NotApplied instead.
-type Warning struct {
-	NF  NFName
-	Msg string
-}
-
-func (w Warning) String() string { return fmt.Sprintf("%s: %s", w.NF, w.Msg) }
-
-// NotApplied reports a global value that cannot reach an NF because the NF
-// hard-codes the corresponding setting. The run still succeeds unless the
-// CLI is started with --strict.
+// NotApplied reports a global value that needs NF-specific configuration.
+// The run still succeeds unless the CLI is started with --strict.
 type NotApplied struct {
 	NF NFName
 	// Item names what could not be applied, e.g. "NRF registration PLMN".
-	Item string
-	// HardCoded is the value the NF uses regardless of its config.
-	HardCoded string
+	Item   string
+	Reason string
 	// Requested is the global value that was not applied.
 	Requested string
 }
 
 func (n NotApplied) String() string {
-	return fmt.Sprintf("%s: %s stays %s (hard-coded); global %s not applied",
-		n.NF, n.Item, n.HardCoded, n.Requested)
+	return fmt.Sprintf("%s: %s: global %s not applied (%s)",
+		n.NF, n.Item, n.Requested, n.Reason)
 }
 
 // Recorder collects the changes adapters make. Tests use it to assert that
 // exactly the expected paths were modified; the CLI prints it as a summary.
 type Recorder struct {
 	Changes    []Change
-	Warnings   []Warning
 	NotApplied []NotApplied
 }
 
-// Warn records a warning for nf.
-func (r *Recorder) Warn(nf NFName, format string, args ...any) {
-	r.Warnings = append(r.Warnings, Warning{NF: nf, Msg: fmt.Sprintf(format, args...)})
-}
-
-// NotApply records that the global value requested for item cannot reach nf
-// because nf hard-codes hardCoded.
-func (r *Recorder) NotApply(nf NFName, item, hardCoded, requested string) {
+// NotApply records why a global value cannot be applied to this NF.
+func (r *Recorder) NotApply(nf NFName, item, reason, requested string) {
 	r.NotApplied = append(r.NotApplied, NotApplied{
-		NF: nf, Item: item, HardCoded: hardCoded, Requested: requested,
+		NF: nf, Item: item, Reason: reason, Requested: requested,
 	})
 }
 
@@ -168,8 +147,21 @@ func Set[V comparable](r *Recorder, nf NFName, path string, dst *V, v V) {
 	r.Changes = append(r.Changes, Change{
 		NF:   nf,
 		Path: path,
-		Old:  fmt.Sprint(*dst),
-		New:  fmt.Sprint(v),
+		Old:  changeValue(path, *dst),
+		New:  changeValue(path, v),
 	})
 	*dst = v
+}
+
+func changeValue(path string, value any) string {
+	text := fmt.Sprint(value)
+	if strings.HasSuffix(path, ".url") {
+		u, err := url.Parse(text)
+		if err != nil {
+			return "<redacted URL>"
+		}
+		u.User = nil
+		return u.String()
+	}
+	return text
 }

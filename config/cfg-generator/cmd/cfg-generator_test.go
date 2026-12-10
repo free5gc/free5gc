@@ -38,8 +38,7 @@ func TestCLISuccess(t *testing.T) {
 	assert.FileExists(t, filepath.Join(out, "smfcfg.yaml"))
 }
 
-// allInput writes an integrated input with every NF, so BSF and PCF are
-// present and can report values they do not apply.
+// allInput includes every NF, including NSSF slice references.
 func allInput(t *testing.T, global string) string {
 	t.Helper()
 	return testInput(t, global)
@@ -54,18 +53,21 @@ func testInput(t *testing.T, global string, names ...string) string {
 }
 
 const (
-	// globalNotApplied sets a PLMN that BSF hard-codes differently.
-	globalNotApplied = "global:\n  plmn: {mcc: \"466\", mnc: \"01\"}"
-	// globalAllApplied matches BSF's hard-coded PLMN.
-	globalAllApplied = "global:\n  plmn: {mcc: \"208\", mnc: \"93\"}"
-	bsfNotAppliedOut = "[not applied] bsf: NRF registration PLMN stays 208/93 (hard-coded); global 466/01 not applied\n"
-	strictErrOut     = "[strict] 1 global value(s) not applied; nothing written (run without --strict to accept)\n"
+	// globalNotApplied requests slices absent from NSSF configuration.
+	globalNotApplied = `global:
+  snssaiList:
+    - {sst: 3, sd: "222222"}
+    - {sst: 4, sd: "333333"}`
+	// globalAllApplied also reaches BSF through its configurable PLMN list.
+	globalAllApplied  = "global:\n  plmn: {mcc: \"001\", mnc: \"01\"}"
+	nssfNotAppliedOut = "[not applied] nssf: snssaiList: global [{3 222222} {4 333333}] not applied (NSSF slice references require an explicit mapping)\n"
+	strictErrOut      = "[strict] 1 global value(s) not applied; nothing written (run without --strict to accept)\n"
 )
 
 func TestCLINotAppliedGoesToStderrAndDoesNotFail(t *testing.T) {
 	code, stdout, stderr := runCLI("-i", allInput(t, globalNotApplied), "-o", t.TempDir())
 	assert.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Equal(t, bsfNotAppliedOut, stderr)
+	assert.Equal(t, nssfNotAppliedOut, stderr)
 	assert.Regexp(t, `\n\d+ change\(s\), 1 not applied, wrote \[upfcfg.yaml nrfcfg.yaml amfcfg.yaml`, stdout)
 }
 
@@ -84,14 +86,14 @@ func TestCLIStrict(t *testing.T) {
 			global:     globalNotApplied,
 			extra:      []string{"--strict"},
 			wantCode:   6,
-			wantStderr: bsfNotAppliedOut + strictErrOut,
+			wantStderr: nssfNotAppliedOut + strictErrOut,
 		},
 		{
 			name:       "strict dry run with not-applied value reports and fails",
 			global:     globalNotApplied,
 			extra:      []string{"--strict", "--dry-run"},
 			wantCode:   6,
-			wantStderr: bsfNotAppliedOut + strictErrOut,
+			wantStderr: nssfNotAppliedOut + strictErrOut,
 		},
 		{
 			name:        "strict with everything applied succeeds",
@@ -103,7 +105,7 @@ func TestCLIStrict(t *testing.T) {
 		{
 			name:        "not strict with not-applied value succeeds",
 			global:      globalNotApplied,
-			wantStderr:  bsfNotAppliedOut,
+			wantStderr:  nssfNotAppliedOut,
 			wantSummary: " change(s), 1 not applied, wrote [upfcfg.yaml",
 			wantWrites:  true,
 		},
@@ -111,7 +113,7 @@ func TestCLIStrict(t *testing.T) {
 			name:        "dry run counts not-applied values",
 			global:      globalNotApplied,
 			extra:       []string{"--dry-run"},
-			wantStderr:  bsfNotAppliedOut,
+			wantStderr:  nssfNotAppliedOut,
 			wantSummary: " change(s), 1 not applied, would write [upfcfg.yaml",
 		},
 	}

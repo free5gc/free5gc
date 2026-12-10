@@ -177,7 +177,6 @@ func TestAllNFsWithoutGlobal(t *testing.T) {
 
 	assert.Equal(t, allFiles, res.Files)
 	assert.Empty(t, res.Changes)
-	assert.Empty(t, res.Warnings)
 	assert.Empty(t, res.NotApplied)
 
 	requireAcceptedByNFs(t, out)
@@ -197,11 +196,10 @@ func TestAllNFsFullGlobal(t *testing.T) {
 	require.NoError(t, err)
 	requireAcceptedByNFs(t, out)
 
-	assert.ElementsMatch(t, []adapter.NotApplied{
-		{NF: adapter.PCF, Item: "NRF registration DNN list", HardCoded: "[free5gc internet]", Requested: "ims"},
-		{NF: adapter.BSF, Item: "NRF registration PLMN", HardCoded: "208/93", Requested: "001/01"},
-	}, res.NotApplied)
-	assert.Empty(t, res.Warnings)
+	assert.Equal(t, []adapter.NotApplied{{
+		NF: adapter.NSSF, Item: "snssaiList", Reason: "NSSF slice references require an explicit mapping",
+		Requested: "[{1 000001} {2 000002}]",
+	}}, res.NotApplied)
 
 	w, err := generator.Load(writeAllInput(t, ""))
 	require.NoError(t, err)
@@ -260,6 +258,7 @@ func TestAllNFsFullGlobal(t *testing.T) {
 	w.UDR.Logger.Level = "debug"
 
 	pc := w.PCF.Configuration
+	pc.DnnList = []string{"ims"}
 	pc.NrfUri, pc.Sbi.Scheme, pc.IdleTimeout = nrfURI, "https", &idle
 	pc.Mongodb.Name, pc.Mongodb.Url = mongoName, mongoURL
 	w.PCF.Logger.Level = "debug"
@@ -270,6 +269,7 @@ func TestAllNFsFullGlobal(t *testing.T) {
 	w.CHF.Logger.Level = "debug"
 
 	b := w.BSF.Configuration
+	b.PlmnList = []models.PlmnId{plmn}
 	b.NrfUri, b.Sbi.Scheme, b.IdleTimeout = nrfURI, "https", &idle
 	b.MongoDB.Name, b.MongoDB.Url = mongoName, mongoURL
 	w.BSF.Logger.Level = "debug"

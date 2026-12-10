@@ -1,23 +1,20 @@
 package adapter
 
 import (
+	"fmt"
+	"slices"
+
 	"github.com/free5gc/config/cfg-generator/global"
 	pcffactory "github.com/free5gc/pcf/pkg/factory"
 )
 
 // PCFAdapter applies global fields to pcfcfg.yaml (docs/global-mapping.md §1).
 //
-//   - dnnList: PCF has no DNN field; it registers PcfInfo.DnnList hard-coded
-//     as [free5gc internet] (pcf/internal/sbi/consumer/nrf_service.go). A
-//     global DNN outside that list is recorded as NotApplied.
+//   - dnnList: configuration.dnnList controls NRF registration capabilities.
 //   - nrf, sbiScheme, mongodb, logger, timeouts: see applyCommon
 type PCFAdapter struct{}
 
 var _ Adapter[pcffactory.Config] = PCFAdapter{}
-
-// pcfRegisteredDnns is the DNN list PCF registers at the NRF regardless of
-// its config.
-var pcfRegisteredDnns = map[string]bool{"free5gc": true, "internet": true}
 
 func (PCFAdapter) NF() NFName       { return PCF }
 func (PCFAdapter) FileName() string { return "pcfcfg.yaml" }
@@ -31,10 +28,10 @@ func (PCFAdapter) Apply(g *global.Global, cfg *pcffactory.Config, r *Recorder) e
 		return errMissingConfiguration
 	}
 
-	for _, dnn := range g.Dnns {
-		if !pcfRegisteredDnns[dnn] {
-			r.NotApply(PCF, "NRF registration DNN list", "[free5gc internet]", dnn)
-		}
+	if g.Dnns != nil && !slices.Equal(c.DnnList, g.Dnns) {
+		r.Changes = append(r.Changes, Change{NF: PCF, Path: "dnnList",
+			Old: fmt.Sprint(c.DnnList), New: fmt.Sprint(g.Dnns)})
+		c.DnnList = slices.Clone(g.Dnns)
 	}
 
 	f := commonFields{

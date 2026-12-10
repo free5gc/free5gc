@@ -281,36 +281,23 @@ func TestNSSFValidateAddsMissingChecks(t *testing.T) {
 	assert.Contains(t, err.Error(), `configuration.sbi.scheme "ftp" must be http or https`)
 }
 
-func TestPCFNotAppliedForUnadvertisedDnn(t *testing.T) {
-	notApplied := func(dnn string) adapter.NotApplied {
-		return adapter.NotApplied{
-			NF: adapter.PCF, Item: "NRF registration DNN list",
-			HardCoded: "[free5gc internet]", Requested: dnn,
+func TestPCFRegistrationDnns(t *testing.T) {
+	for _, dnns := range [][]string{nil, {"internet"}, {"ims", "iot"}} {
+		cfg := &pcffactory.Config{Configuration: &pcffactory.Configuration{DnnList: []string{"legacy"}}}
+		r := &adapter.Recorder{}
+		require.NoError(t, adapter.PCFAdapter{}.Apply(&global.Global{Dnns: dnns}, cfg, r))
+		assert.Empty(t, r.NotApplied)
+		if dnns == nil {
+			assert.Equal(t, []string{"legacy"}, cfg.GetDnnList())
+			assert.Empty(t, r.Changes)
+		} else {
+			assert.Equal(t, dnns, cfg.GetDnnList())
+			assert.Len(t, r.Changes, 1)
+			want := cfg.Configuration.DnnList[0]
+			dnns[0] = "mutated"
+			assert.Equal(t, want, cfg.Configuration.DnnList[0], "global slice must not alias NF config")
 		}
 	}
-	cases := []struct {
-		name string
-		dnns []string
-		want []adapter.NotApplied
-	}{
-		{"no global DNN", nil, nil},
-		{"covered: internet", []string{"internet"}, nil},
-		{"covered: free5gc and internet", []string{"free5gc", "internet"}, nil},
-		{"two outside the list", []string{"internet", "ims", "iot"}, []adapter.NotApplied{notApplied("ims"), notApplied("iot")}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			r := &adapter.Recorder{}
-			cfg := &pcffactory.Config{Configuration: &pcffactory.Configuration{}}
-			require.NoError(t, adapter.PCFAdapter{}.Apply(&global.Global{Dnns: tc.dnns}, cfg, r))
-			assert.Equal(t, tc.want, r.NotApplied)
-			assert.Empty(t, r.Warnings, "not-applied values are not generic warnings")
-			assert.Empty(t, r.Changes)
-		})
-	}
-	assert.Equal(t,
-		"pcf: NRF registration DNN list stays [free5gc internet] (hard-coded); global ims not applied",
-		notApplied("ims").String())
 }
 
 func TestMongoBlockCreatedOnlyWhenGiven(t *testing.T) {
@@ -336,42 +323,23 @@ func TestMongoBlockCreatedOnlyWhenGiven(t *testing.T) {
 	assert.Equal(t, "mongodb://db:27017", bsf.Configuration.MongoDB.Url)
 }
 
-func TestBSFNotAppliedForDifferentPlmn(t *testing.T) {
-	cases := []struct {
-		name string
-		plmn *models.PlmnId
-		want []adapter.NotApplied
-	}{
-		{"no global PLMN", nil, nil},
-		{"same as the hard-coded PLMN", &models.PlmnId{Mcc: "208", Mnc: "93"}, nil},
-		{"different MCC and MNC", &models.PlmnId{Mcc: "466", Mnc: "01"}, []adapter.NotApplied{{
-			NF: adapter.BSF, Item: "NRF registration PLMN", HardCoded: "208/93", Requested: "466/01",
-		}}},
-		{"different MNC only", &models.PlmnId{Mcc: "208", Mnc: "95"}, []adapter.NotApplied{{
-			NF: adapter.BSF, Item: "NRF registration PLMN", HardCoded: "208/93", Requested: "208/95",
-		}}},
+func TestBSFRegistrationPlmns(t *testing.T) {
+	for _, plmn := range []*models.PlmnId{nil, {Mcc: "208", Mnc: "93"}, {Mcc: "001", Mnc: "01"}} {
+		original := []models.PlmnId{{Mcc: "999", Mnc: "99"}}
+		cfg := &bsffactory.Config{Configuration: &bsffactory.Configuration{PlmnList: original}}
+		r := &adapter.Recorder{}
+		require.NoError(t, adapter.BSFAdapter{}.Apply(&global.Global{Plmn: plmn}, cfg, r))
+		assert.Empty(t, r.NotApplied)
+		if plmn == nil {
+			assert.Equal(t, original, cfg.GetPlmnList())
+			assert.Empty(t, r.Changes)
+		} else {
+			assert.Equal(t, []models.PlmnId{*plmn}, cfg.GetPlmnList())
+			assert.Len(t, r.Changes, 1)
+			plmn.Mcc = "mutated"
+			assert.NotEqual(t, plmn.Mcc, cfg.Configuration.PlmnList[0].Mcc)
+		}
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			r := &adapter.Recorder{}
-			cfg := &bsffactory.Config{Configuration: &bsffactory.Configuration{}}
-			require.NoError(t, adapter.BSFAdapter{}.Apply(&global.Global{Plmn: tc.plmn}, cfg, r))
-			assert.Equal(t, tc.want, r.NotApplied)
-			assert.Empty(t, r.Warnings, "not-applied values are not generic warnings")
-		})
-	}
-	assert.Equal(t,
-		"bsf: NRF registration PLMN stays 208/93 (hard-coded); global 466/01 not applied",
-		adapter.NotApplied{NF: adapter.BSF, Item: "NRF registration PLMN", HardCoded: "208/93", Requested: "466/01"}.String())
-}
-
-func TestRecorderWarnIsSeparateFromNotApplied(t *testing.T) {
-	r := &adapter.Recorder{}
-	r.Warn(adapter.AMF, "something %s", "odd")
-	r.NotApply(adapter.BSF, "item", "a", "b")
-	assert.Equal(t, []adapter.Warning{{NF: adapter.AMF, Msg: "something odd"}}, r.Warnings)
-	assert.Equal(t, "amf: something odd", r.Warnings[0].String())
-	assert.Equal(t, []adapter.NotApplied{{NF: adapter.BSF, Item: "item", HardCoded: "a", Requested: "b"}}, r.NotApplied)
 }
 
 func validBSF() *bsffactory.Config {
@@ -407,6 +375,10 @@ func TestBSFValidate(t *testing.T) {
 		{"bad nrfUri", func(c *bsffactory.Config) { c.Configuration.NrfUri = "127.0.0.10" }, "nrfUri"},
 		{"no mongodb", func(c *bsffactory.Config) { c.Configuration.MongoDB = nil }, "mongodb.name and url are required"},
 		{"bad mongodb url", func(c *bsffactory.Config) { c.Configuration.MongoDB.Url = "http://db" }, "must start with mongodb://"},
+		{"empty PLMN list", func(c *bsffactory.Config) { c.Configuration.PlmnList = []models.PlmnId{} }, "plmnList must not be empty"},
+		{"invalid PLMN", func(c *bsffactory.Config) {
+			c.Configuration.PlmnList = []models.PlmnId{{Mcc: "1", Mnc: "01"}}
+		}, "configuration.plmnList[0]"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

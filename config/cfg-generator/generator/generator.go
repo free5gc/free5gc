@@ -26,7 +26,6 @@ type Options struct {
 // Result describes a run.
 type Result struct {
 	Changes    []adapter.Change
-	Warnings   []adapter.Warning
 	NotApplied []adapter.NotApplied
 	Files      []string // output file names, in publish order
 }
@@ -65,7 +64,6 @@ func Run(opts Options) (*Result, error) {
 		return nil, stageErr(StageAdapter, errs...)
 	}
 	res.Changes = rec.Changes
-	res.Warnings = rec.Warnings
 	res.NotApplied = rec.NotApplied
 
 	for _, u := range units {

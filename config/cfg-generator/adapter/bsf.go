@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 
+	"slices"
+
 	"github.com/free5gc/openapi/models"
 
 	bsffactory "github.com/free5gc/bsf/pkg/factory"
@@ -12,17 +14,11 @@ import (
 
 // BSFAdapter applies global fields to bsfcfg.yaml (docs/global-mapping.md §1).
 //
-//   - plmn: BSF has no PLMN field; it registers PLMN 208/93 hard-coded
-//     (bsf/internal/context/context.go, GetBsfProfile). A different global
-//     PLMN is recorded as NotApplied.
+//   - plmn: configuration.plmnList controls NRF registration capabilities.
 //   - nrf, sbiScheme, mongodb, logger, timeouts: see applyCommon
 type BSFAdapter struct{}
 
 var _ Adapter[bsffactory.Config] = BSFAdapter{}
-
-// bsfRegisteredPlmn is the PLMN BSF registers at the NRF regardless of its
-// config.
-var bsfRegisteredPlmn = models.PlmnId{Mcc: "208", Mnc: "93"}
 
 func (BSFAdapter) NF() NFName       { return BSF }
 func (BSFAdapter) FileName() string { return "bsfcfg.yaml" }
@@ -36,9 +32,13 @@ func (BSFAdapter) Apply(g *global.Global, cfg *bsffactory.Config, r *Recorder) e
 		return errMissingConfiguration
 	}
 
-	if p := g.Plmn; p != nil && *p != bsfRegisteredPlmn {
-		r.NotApply(BSF, "NRF registration PLMN",
-			bsfRegisteredPlmn.Mcc+"/"+bsfRegisteredPlmn.Mnc, p.Mcc+"/"+p.Mnc)
+	if p := g.Plmn; p != nil {
+		wanted := []models.PlmnId{*p}
+		if !slices.Equal(c.PlmnList, wanted) {
+			r.Changes = append(r.Changes, Change{NF: BSF, Path: "plmnList",
+				Old: fmt.Sprint(c.PlmnList), New: fmt.Sprint(wanted)})
+			c.PlmnList = wanted
+		}
 	}
 
 	f := commonFields{
@@ -88,6 +88,14 @@ func (BSFAdapter) Validate(cfg *bsffactory.Config) error {
 	if c == nil {
 		add("configuration is required")
 		return errors.Join(errs...)
+	}
+	if c.PlmnList != nil && len(c.PlmnList) == 0 {
+		add("configuration.plmnList must not be empty")
+	}
+	for i := range c.PlmnList {
+		for _, err := range global.Validate(&global.Global{Plmn: &c.PlmnList[i]}) {
+			add("configuration.plmnList[%d]: %v", i, err)
+		}
 	}
 	if s := c.Sbi; s == nil {
 		add("configuration.sbi is required")

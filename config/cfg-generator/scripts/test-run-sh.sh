@@ -65,6 +65,8 @@ new_sandbox() {
     mkdir -p "${box}/bin" "${box}/config"
     cp "${REPO_ROOT}/run.sh" "${box}/"
     cp "${REPO_ROOT}"/config/*.yaml "${box}/config/"
+    # Ignore local generated outputs when simulating a clean checkout.
+    for nf in ${NFS}; do rm -f "${box}/config/${nf}cfg.yaml"; done
     cp "${WORK}/cfg-generator" "${box}/bin/"
     for nf in ${NFS}; do cp "${STUBS}/nf" "${box}/bin/${nf}"; done
     echo "${box}"
@@ -84,8 +86,9 @@ run_sh() {
 started() { grep -c . "${STUB_LOG}"; }
 count() { ls "$1"/$2 2>/dev/null | wc -l; }
 
-echo "Case 1: first run generates configs, backs up hand-written ones, then starts NFs"
+echo "Case 1: clean checkout generates configs before starting NFs"
 BOX=$(new_sandbox first)
+check "no default NF configs before generation" [ "$(count "${BOX}/config" '*cfg.yaml')" -eq 1 ] # webui only
 sed -i 's/mcc: "208" # Mobile Country Code/mcc: "001" # Mobile Country Code/' "${BOX}/config/global-config.yaml"
 WEBUI_BEFORE=$(sha256sum < "${BOX}/config/webuicfg.yaml")
 UEROUTING_BEFORE=$(sha256sum < "${BOX}/config/uerouting.yaml")
@@ -99,23 +102,23 @@ done
 check "global plmn applied to amfcfg.yaml" grep -q 'mcc: "001"' "${BOX}/config/amfcfg.yaml"
 check "global plmn applied to nrfcfg.yaml" grep -q 'mcc: "001"' "${BOX}/config/nrfcfg.yaml"
 check "global plmn applied to n3iwfcfg.yaml (not started, still generated)" grep -q 'mcc: "001"' "${BOX}/config/n3iwfcfg.yaml"
-check "15 hand-written configs backed up" [ "$(count "${BOX}/config" '*cfg-*.bak.yaml')" -eq 15 ]
+check "no migration backups on clean checkout" [ "$(count "${BOX}/config" '*cfg-*.bak.yaml')" -eq 0 ]
 check "webuicfg.yaml (unsupported) untouched" [ "$(sha256sum < "${BOX}/config/webuicfg.yaml")" = "${WEBUI_BEFORE}" ]
 check "uerouting.yaml (out of scope) untouched" [ "$(sha256sum < "${BOX}/config/uerouting.yaml")" = "${UEROUTING_BEFORE}" ]
 check "10 default NFs + upf started" [ "$(started)" -eq 11 ]
-check "generator output shown" grep -q 'change(s), 1 not applied, wrote \[upfcfg.yaml nrfcfg.yaml amfcfg.yaml' "${BOX}/run.out"
-check "BSF hard-coded PLMN reported as not applied" \
-    grep -qF '[not applied] bsf: NRF registration PLMN stays 208/93 (hard-coded); global 001/93 not applied' "${BOX}/run.out"
+check "generator output shown" grep -q 'change(s), 0 not applied, wrote \[upfcfg.yaml nrfcfg.yaml amfcfg.yaml' "${BOX}/run.out"
+check "global PLMN reaches BSF registration config" grep -q 'mcc: "001"' "${BOX}/config/bsfcfg.yaml"
 
 echo "Case 2: rerun overwrites generated configs without new backups"
 sleep 1 # a new backup would get a different timestamp
 run_sh "${BOX}"
 check "exit code 0 (got ${RC})" [ "${RC}" -eq 0 ]
-check "still 15 backups" [ "$(count "${BOX}/config" '*cfg-*.bak.yaml')" -eq 15 ]
+check "still no backups for generated files" [ "$(count "${BOX}/config" '*cfg-*.bak.yaml')" -eq 0 ]
 check "NFs started again" [ "$(started)" -eq 11 ]
 
 echo "Case 3: invalid global stops run.sh before any NF (exit 2)"
 BOX=$(new_sandbox invalid)
+printf 'hand written\n' > "${BOX}/config/amfcfg.yaml"
 sed -i 's/mcc: "208" # Mobile Country Code/mcc: "1" # Mobile Country Code/' "${BOX}/config/global-config.yaml"
 AMF_BEFORE=$(sha256sum < "${BOX}/config/amfcfg.yaml")
 run_sh "${BOX}"
@@ -176,15 +179,15 @@ check "upf natifname set on both DNNs" [ "$(grep -c 'natifname: eth9' "${BOX}/co
 # config_digest <sandbox>: one digest over every file name and content in config/.
 config_digest() { (cd "$1/config" && ls -A | sort && cat -- *) | sha256sum; }
 
-echo "Case 9: GLOBAL_CONFIG_STRICT=1 with a value BSF cannot apply stops run.sh (exit 6)"
+echo "Case 9: GLOBAL_CONFIG_STRICT=1 stops for unapplied NSSF slices (exit 6)"
 BOX=$(new_sandbox strict)
-sed -i 's/mcc: "208" # Mobile Country Code/mcc: "001" # Mobile Country Code/' "${BOX}/config/global-config.yaml"
+sed -i '0,/sd: "010203"/s//sd: "222222"/' "${BOX}/config/global-config.yaml"
 CONFIG_BEFORE=$(config_digest "${BOX}")
 run_sh "${BOX}" GLOBAL_CONFIG_STRICT=1
 check "exit code 6 (got ${RC})" [ "${RC}" -eq 6 ]
 check "no NF started" [ "$(started)" -eq 0 ]
 check "config/ untouched (no file changed, no backup)" [ "$(config_digest "${BOX}")" = "${CONFIG_BEFORE}" ]
-check "not-applied item shown" grep -qF '[not applied] bsf: NRF registration PLMN stays 208/93' "${BOX}/run.out"
+check "not-applied item shown" grep -qF '[not applied] nssf: snssaiList:' "${BOX}/run.out"
 check "strict error shown" grep -qF '[strict] 1 global value(s) not applied' "${BOX}/run.out"
 check "run.sh reports exit code 6" grep -qF 'Config generation failed (exit code 6)' "${BOX}/run.out"
 check "run.pid removed" [ ! -e "${BOX}/run.pid" ]
@@ -193,7 +196,7 @@ echo "Case 10: same input without GLOBAL_CONFIG_STRICT still starts NFs"
 run_sh "${BOX}" GLOBAL_CONFIG_STRICT=0
 check "exit code 0 (got ${RC})" [ "${RC}" -eq 0 ]
 check "10 default NFs + upf started" [ "$(started)" -eq 11 ]
-check "not-applied item still shown" grep -qF '[not applied] bsf:' "${BOX}/run.out"
+check "not-applied item still shown" grep -qF '[not applied] nssf:' "${BOX}/run.out"
 
 echo "Case 11: GLOBAL_CONFIG_STRICT=1 with every value applied starts NFs"
 BOX=$(new_sandbox strictok)
@@ -201,6 +204,61 @@ run_sh "${BOX}" GLOBAL_CONFIG_STRICT=1
 check "exit code 0 (got ${RC})" [ "${RC}" -eq 0 ]
 check "10 default NFs + upf started" [ "$(started)" -eq 11 ]
 check "summary reports 0 not applied" grep -q 'change(s), 0 not applied, wrote' "${BOX}/run.out"
+
+echo "Case 12: existing hand-written configs are still backed up"
+BOX=$(new_sandbox migration)
+printf 'hand written\n' > "${BOX}/config/amfcfg.yaml"
+run_sh "${BOX}"
+check "migration exit code 0 (got ${RC})" [ "${RC}" -eq 0 ]
+check "one hand-written config backed up" [ "$(count "${BOX}/config" '*cfg-*.bak.yaml')" -eq 1 ]
+check "backup preserves user content" grep -qx 'hand written' "${BOX}"/config/amfcfg-*.bak.yaml
+
+echo "Case 13: make generates missing configs and honors input/strict overrides"
+BOX=$(new_sandbox make)
+rm "${BOX}/bin/cfg-generator"
+sed 's/mcc: "208" # Mobile Country Code/mcc: "001" # Mobile Country Code/' \
+    "${BOX}/config/global-config.yaml" > "${BOX}/alternate config.yaml"
+(cd "${BOX}" && GLOBAL_CONFIG="alternate config.yaml" GLOBAL_CONFIG_STRICT=1 \
+    make --no-print-directory -f "${REPO_ROOT}/Makefile" CFG_GENERATOR_PATH="${GEN_DIR}" generate-config > make.out 2>&1)
+RC=$?
+check "make generate-config exit code 0 (got ${RC})" [ "${RC}" -eq 0 ]
+check "make built the missing generator" [ -x "${BOX}/bin/cfg-generator" ]
+check "make generated all 15 configs" [ "$(grep -lFx "${MARKER}" "${BOX}"/config/*cfg.yaml | wc -l)" -eq 15 ]
+check "make used the alternate input" grep -q 'mcc: "001"' "${BOX}/config/bsfcfg.yaml"
+
+echo "Case 14: test entry points stop before networking when generation fails"
+BOX=$(new_sandbox entrypoints)
+ENTRY_STUBS="${BOX}/entry-stubs"
+mkdir -p "${ENTRY_STUBS}"
+cat > "${ENTRY_STUBS}/make" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${MAKE_LOG}"
+exit 42
+EOF
+cat > "${ENTRY_STUBS}/sudo" <<'EOF'
+#!/usr/bin/env bash
+[ "${1:-}" = "-v" ] && exit 0
+printf '%s\n' "$*" >> "${UNSAFE_LOG}"
+exit 99
+EOF
+cp "${ENTRY_STUBS}/sudo" "${ENTRY_STUBS}/ip"
+cp "${ENTRY_STUBS}/sudo" "${ENTRY_STUBS}/iptables"
+chmod +x "${ENTRY_STUBS}"/*
+for spec in test.sh:TestRegistration test_ci.sh:TestRegistration \
+    test_ulcl.sh:TestRequestTwoPDUSessions test_ci_ulcl.sh:TestRequestTwoPDUSessions \
+    test_multiUPF.sh:TestULCLAndMultiUPF; do
+    script=${spec%%:*}
+    scenario=${spec#*:}
+    : > "${BOX}/make.log"
+    : > "${BOX}/unsafe.log"
+    (cd "${BOX}" && PATH="${ENTRY_STUBS}:${STUBS}:${PATH}" \
+        MAKE_LOG="${BOX}/make.log" UNSAFE_LOG="${BOX}/unsafe.log" \
+        bash "${REPO_ROOT}/${script}" "${scenario}" > "${BOX}/${script}.out" 2>&1)
+    RC=$?
+    check "${script} propagates generation failure" [ "${RC}" -eq 42 ]
+    check "${script} uses the shared make target" grep -qx 'generate-config' "${BOX}/make.log"
+    check "${script} did not touch networking" [ ! -s "${BOX}/unsafe.log" ]
+done
 
 echo
 echo "passed: ${PASS}, failed: ${FAIL}"

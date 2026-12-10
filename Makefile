@@ -11,6 +11,8 @@ WEBCONSOLE = webconsole
 CFG_GENERATOR = cfg-generator
 CFG_GENERATOR_PATH = config/cfg-generator
 CFG_GENERATOR_GO_FILES = $(shell find $(CFG_GENERATOR_PATH) -name "*.go" ! -name "*_test.go") $(CFG_GENERATOR_PATH)/go.mod
+GLOBAL_CONFIG ?= config/global-config.yaml
+GLOBAL_CONFIG_STRICT ?= 0
 
 NF_GO_FILES = $(shell find $(GO_SRC_PATH)/$(%) -name "*.go" ! -name "*_test.go")
 WEBCONSOLE_GO_FILES = $(shell find $(WEBCONSOLE) -name "*.go" ! -name "*_test.go")
@@ -33,7 +35,7 @@ WEBCONSOLE_LDFLAGS = -X github.com/free5gc/util/version.VERSION=$(VERSION) \
                      -X github.com/free5gc/util/version.COMMIT_HASH=$(WEBCONSOLE_COMMIT_HASH) \
                      -X github.com/free5gc/util/version.COMMIT_TIME=$(WEBCONSOLE_COMMIT_TIME)
 
-.PHONY: $(NF) $(WEBCONSOLE) $(CFG_GENERATOR) clean
+.PHONY: $(NF) $(WEBCONSOLE) $(CFG_GENERATOR) generate-config clean
 
 .DEFAULT_GOAL: nfs
 
@@ -58,6 +60,9 @@ vpath %.go $(addprefix $(GO_SRC_PATH)/, $(GO_NF))
 # run.sh calls it before starting the NFs. The explicit rule below takes
 # precedence over the $(GO_BIN_PATH)/% pattern rule used for the NFs.
 $(CFG_GENERATOR): $(GO_BIN_PATH)/$(CFG_GENERATOR)
+
+generate-config: $(CFG_GENERATOR)
+	./$(GO_BIN_PATH)/$(CFG_GENERATOR) -i "$(GLOBAL_CONFIG)" -o ./config $(if $(filter 1,$(GLOBAL_CONFIG_STRICT)),--strict)
 
 $(GO_BIN_PATH)/$(CFG_GENERATOR): $(CFG_GENERATOR_GO_FILES)
 	@echo "Start building $(@F)...."

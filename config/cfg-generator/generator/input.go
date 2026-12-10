@@ -2,10 +2,7 @@ package generator
 
 import (
 	"fmt"
-	"os"
 	"sort"
-
-	"gopkg.in/yaml.v2"
 
 	amffactory "github.com/free5gc/amf/pkg/factory"
 	ausffactory "github.com/free5gc/ausf/pkg/factory"
@@ -13,6 +10,7 @@ import (
 	chffactory "github.com/free5gc/chf/pkg/factory"
 	"github.com/free5gc/config/cfg-generator/adapter"
 	"github.com/free5gc/config/cfg-generator/global"
+	"github.com/free5gc/config/cfg-generator/internal/yamlutil"
 	upffactory "github.com/free5gc/go-upf/pkg/factory"
 	n3iwffactory "github.com/free5gc/n3iwf/pkg/factory"
 	neffactory "github.com/free5gc/nef/pkg/factory"
@@ -75,17 +73,13 @@ var supportedNFs = map[string]bool{
 // gin, quic-go and the MongoDB driver as transitive dependencies. The decode
 // semantics are identical (both are yaml.v2 non-strict).
 func Load(path string) (*Input, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, stageErr(StageInput, err)
-	}
-
 	var probe struct {
 		Global *global.Global         `yaml:"global"`
 		Rest   map[string]interface{} `yaml:",inline"`
 	}
-	if err = yaml.UnmarshalStrict(data, &probe); err != nil {
-		return nil, stageErr(StageInput, fmt.Errorf("%s: %w", path, err))
+	data, err := yamlutil.ReadStrict(path, &probe)
+	if err != nil {
+		return nil, stageErr(StageInput, err)
 	}
 
 	var unknown []error
@@ -104,7 +98,7 @@ func Load(path string) (*Input, error) {
 	}
 
 	in := &Input{}
-	if err = yaml.Unmarshal(data, in); err != nil {
+	if err = yamlutil.Decode(data, in); err != nil {
 		return nil, stageErr(StageInput, fmt.Errorf("%s: %w", path, err))
 	}
 	return in, nil
