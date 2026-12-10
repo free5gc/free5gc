@@ -148,11 +148,12 @@ func TestEndToEndIsIdempotent(t *testing.T) {
 
 func TestEndToEndMigratesHandWrittenConfigs(t *testing.T) {
 	out := t.TempDir()
-	amfSample, err := os.ReadFile("../../amfcfg.yaml")
-	require.NoError(t, err)
+	// Default NF configs are generated and untracked, so the test supplies its
+	// own hand-written file instead of reading config/amfcfg.yaml.
+	amfSample := []byte("# hand-written AMF config\ninfo:\n  version: 1.0.9\n")
 	require.NoError(t, os.WriteFile(filepath.Join(out, "amfcfg.yaml"), amfSample, 0o600))
 
-	_, err = run(t, writeInput(t, globalPlmn46601), out)
+	_, err := run(t, writeInput(t, globalPlmn46601), out)
 	require.NoError(t, err)
 
 	files := snapshot(t, out)
