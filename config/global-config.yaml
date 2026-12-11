@@ -8,7 +8,8 @@
 # - NF blocks (upf, nrf, amf, ..., webui): each NF's own config format.
 #   Values covered by global are overwritten; everything else is used as is.
 #
-# See config/cfg-generator/README.md for what each global field changes.
+# What each global field changes in each NF is listed in the doc comment of
+# that NF's adapter, config/cfg-generator/adapter/<nf>.go.
 
 global:
   plmn: # home PLMN, applied to every NF that carries a PLMN
