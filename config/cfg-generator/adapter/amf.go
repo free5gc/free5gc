@@ -18,7 +18,13 @@ import (
 //   - dnnList:    supportDnnList[*]                               (value mapping);
 //     supportLadnList[*].dnn follows the same mapping
 //   - nrf, nrfCertPem, sbiScheme, logger, timeouts: see applyCommon
-type AMFAdapter struct{}
+//
+// The amf block is the anchor of value mapping and maps its own values. An
+// extra AMF instance (amf2, ...) maps through Anchor like the other NFs.
+type AMFAdapter struct {
+	// Anchor is the amf block's slices and DNNs; nil for the amf block itself.
+	Anchor *SliceAnchor
+}
 
 var _ Adapter[amffactory.Config] = AMFAdapter{}
 
@@ -36,10 +42,16 @@ func (a AMFAdapter) Apply(g *global.Global, cfg *amffactory.Config, r *Recorder)
 
 	// Build every value map first so a mismatch fails before any change.
 	snssaiMap, err := buildValueMap(amfSnssais(c), g.Snssais, "snssaiList", amfSnssaiWhere)
+	if a.Anchor != nil {
+		snssaiMap, err = a.Anchor.snssaiMap(amfSnssais(c), g.Snssais, "amf instance plmnSupportList[*].snssaiList")
+	}
 	if err != nil {
 		return err
 	}
 	dnnMap, err := buildValueMap(amfDnns(c), g.Dnns, "dnnList", amfDnnWhere)
+	if a.Anchor != nil {
+		dnnMap, err = a.Anchor.dnnMap(amfDnns(c), g.Dnns, "amf instance supportDnnList")
+	}
 	if err != nil {
 		return err
 	}

@@ -1,0 +1,147 @@
+# Overlay for test_multiUPF.sh (TestULCLAndMultiUPF): one ULCL SMF and six
+# UPFs on top of the default NFs (make generate-config writes
+# config/smfcfg1.multiupf.yaml and config/upfcfg<n>.multiupf.yaml).
+#
+# smf1 and upf1..upf6 extend the smf and upf blocks of global-config.yaml:
+# write only what differs (JSON Merge Patch: maps merge, lists and values
+# replace, null removes a key).
+
+global:
+  snssaiList: null # the ULCL SMF also serves 2/112234, which the AMF does not list
+
+smf1:
+  configuration:
+    serviceNameList:
+      - nsmf-pdusession
+      - nsmf-event-exposure
+      - nsmf-oam
+    snssaiInfos:
+      - sNssai: {sst: 1, sd: "010203"}
+        dnnInfos:
+          - dnn: internet
+            dns: {ipv4: 8.8.8.8, ipv6: "2001:4860:4860::8888"}
+      - sNssai: {sst: 1, sd: "112233"}
+        dnnInfos:
+          - dnn: internet
+            dns: {ipv4: 8.8.8.8, ipv6: "2001:4860:4860::8888"}
+      - sNssai: {sst: 2, sd: "112234"}
+        dnnInfos:
+          - dnn: internet
+            dns: {ipv4: 8.8.8.8, ipv6: "2001:4860:4860::8888"}
+    pfcp:
+      nodeID: 10.200.200.1
+      listenAddr: 10.200.200.1
+      externalAddr: 10.200.200.1
+    userplaneInformation:
+      upNodes:
+        UPF: null
+        UPF1:
+          type: UPF
+          nodeID: 10.200.200.101
+          addr: 10.200.200.101
+          sNssaiUpfInfos:
+            - sNssai: {sst: 1, sd: "010203"}
+              dnnUpfInfoList: [{dnn: internet}]
+            - sNssai: {sst: 1, sd: "112233"}
+              dnnUpfInfoList: [{dnn: internet}]
+          interfaces:
+            - {interfaceType: N3, endpoints: [10.200.200.101], networkInstances: [internet]}
+            - {interfaceType: N9, endpoints: [10.200.200.101], networkInstances: [internet]}
+        UPF2:
+          type: UPF
+          nodeID: 10.200.200.102
+          addr: 10.200.200.102
+          sNssaiUpfInfos:
+            - sNssai: {sst: 1, sd: "010203"}
+              dnnUpfInfoList: [{dnn: internet, pools: [{cidr: 10.60.0.0/16}]}]
+          interfaces:
+            - {interfaceType: N9, endpoints: [10.200.200.102], networkInstances: [internet]}
+        UPF3:
+          type: UPF
+          nodeID: 10.200.200.103
+          addr: 10.200.200.103
+          sNssaiUpfInfos:
+            - sNssai: {sst: 1, sd: "010203"}
+              dnnUpfInfoList: [{dnn: internet, pools: [{cidr: 10.61.0.1/32}]}]
+          interfaces:
+            - {interfaceType: N9, endpoints: [10.200.200.103], networkInstances: [internet]}
+        UPF4:
+          type: UPF
+          nodeID: 10.200.200.104
+          addr: 10.200.200.104
+          sNssaiUpfInfos:
+            - sNssai: {sst: 1, sd: "010203"}
+              dnnUpfInfoList: [{dnn: internet, pools: [{cidr: 10.62.0.1/32}]}]
+          interfaces:
+            - {interfaceType: N9, endpoints: [10.200.200.104], networkInstances: [internet]}
+        UPF5:
+          type: UPF
+          nodeID: 10.200.200.105
+          addr: 10.200.200.105
+          sNssaiUpfInfos:
+            - sNssai: {sst: 1, sd: "010203"}
+              dnnUpfInfoList: [{dnn: internet, pools: [{cidr: 10.63.0.1/32}]}]
+          interfaces:
+            - {interfaceType: N3, endpoints: [10.200.200.105], networkInstances: [internet]}
+        UPF6:
+          type: UPF
+          nodeID: 10.200.200.106
+          addr: 10.200.200.106
+          sNssaiUpfInfos:
+            - sNssai: {sst: 1, sd: "010203"}
+              dnnUpfInfoList: [{dnn: internet, pools: [{cidr: 10.64.0.1/32}]}]
+          interfaces:
+            - {interfaceType: N3, endpoints: [10.200.200.106], networkInstances: [internet]}
+      links:
+        - {A: gNB1, B: UPF5}
+        - {A: gNB1, B: UPF6}
+    ulcl: true
+    urrPeriod: 10
+    urrThreshold: 1000
+    requestedUnit: 1000
+
+# Each UPF runs in its own UPFns<nn> namespace at 10.200.200.1<nn>.
+upf1:
+  pfcp: {addr: 10.200.200.101, nodeID: 10.200.200.101}
+  gtpu:
+    ifList: [{addr: 10.200.200.101, type: N3}]
+  dnnList:
+    - {dnn: internet, cidr: 10.60.0.0/16, ipForwardEnable: true}
+    - {dnn: internet, cidr: 10.61.0.0/16, ipForwardEnable: true}
+    - {dnn: internet, cidr: 10.62.0.0/16, ipForwardEnable: true}
+  ees: null
+
+upf2:
+  pfcp: {addr: 10.200.200.102, nodeID: 10.200.200.102}
+  gtpu:
+    ifList: [{addr: 10.200.200.102, type: N3}]
+  dnnList: [{dnn: internet, cidr: 10.60.0.0/16, ipForwardEnable: true}]
+  ees: null
+
+upf3:
+  pfcp: {addr: 10.200.200.103, nodeID: 10.200.200.103}
+  gtpu:
+    ifList: [{addr: 10.200.200.103, type: N3}]
+  dnnList: [{dnn: internet, cidr: 10.61.0.0/16, ipForwardEnable: true}]
+  ees: null
+
+upf4:
+  pfcp: {addr: 10.200.200.104, nodeID: 10.200.200.104}
+  gtpu:
+    ifList: [{addr: 10.200.200.104, type: N3}]
+  dnnList: [{dnn: internet, cidr: 10.62.0.0/16, ipForwardEnable: true}]
+  ees: null
+
+upf5:
+  pfcp: {addr: 10.200.200.105, nodeID: 10.200.200.105}
+  gtpu:
+    ifList: [{addr: 10.200.200.105, type: N3}]
+  dnnList: [{dnn: internet, cidr: 10.63.0.0/16, ipForwardEnable: true}]
+  ees: null
+
+upf6:
+  pfcp: {addr: 10.200.200.106, nodeID: 10.200.200.106}
+  gtpu:
+    ifList: [{addr: 10.200.200.106, type: N3}]
+  dnnList: [{dnn: internet, cidr: 10.64.0.0/16, ipForwardEnable: true}]
+  ees: null

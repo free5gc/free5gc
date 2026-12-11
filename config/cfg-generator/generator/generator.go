@@ -68,8 +68,16 @@ func Run(opts Options) (*Result, error) {
 
 	var errs []error
 	for _, u := range units {
+		changes, notApplied := len(rec.Changes), len(rec.NotApplied)
 		if err = u.Apply(in.Global, rec); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", u.NF, err))
+		}
+		// Adapters log under their NF; an instance logs under its own key.
+		for i := changes; i < len(rec.Changes); i++ {
+			rec.Changes[i].NF = u.NF
+		}
+		for i := notApplied; i < len(rec.NotApplied); i++ {
+			rec.NotApplied[i].NF = u.NF
 		}
 	}
 	errs = append(errs, in.checkUserPlane()...)

@@ -1,7 +1,6 @@
 package generator
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -9,69 +8,73 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// applyOverlay merges overlay into the integrated input base and keeps only
-// `global` and the NF blocks the overlay names, so only those NFs are
-// generated.
+// applyOverlay merges overlay into the integrated input base and returns the
+// merged input with the blocks the overlay names, which are the only ones
+// generated. The other blocks stay in the input: they are still the anchor
+// of value mapping and the source of derived values.
 //
 // The merge follows JSON Merge Patch (RFC 7386): maps merge recursively,
 // any other value (including a list) replaces the base value, null removes
 // the key, and a key base lacks is added. The overlay may patch `global`
-// too. Each NF block it names must exist in base. Typos are not caught
-// here: Load rejects unknown keys in the merged input (unknownNFKeys for NF
-// blocks, the strict decode for global).
+// too. Each NF block it names must exist in base; an instance block (amf2)
+// needs its NF block, and one that base lacks is added as written, nulls
+// included, because it is merged onto its NF block later. Typos are not caught here: Load rejects unknown keys
+// in the merged input (unknownNFKeys for NF blocks, the strict decode for
+// global).
 //
 // It works on yaml.v3 nodes, which keep each scalar's original text: a
 // generic decode would turn an unquoted sd 010203 into the number 4227.
-func applyOverlay(base []byte, basePath, overlayPath string) ([]byte, error) {
+func applyOverlay(base []byte, basePath, overlayPath string) ([]byte, map[string]bool, error) {
 	overlay, err := os.ReadFile(overlayPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	baseRoot, err := documentMap(base, basePath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	patchRoot, err := documentMap(overlay, overlayPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	keep := map[string]bool{"global": true}
+	outputs := map[string]bool{}
 	var errs []error
 	for i := 0; i < len(patchRoot.Content); i += 2 {
 		name := patchRoot.Content[i].Value
+		nf, n, ok := nfOf(name)
 		switch {
 		case name == "global":
-		case supportedNFs[name] == nil:
+		case !ok:
 			errs = append(errs, fmt.Errorf("%s: unsupported top-level key %q", overlayPath, name))
-		case findKey(baseRoot, name) < 0:
+		case n == "" && findKey(baseRoot, name) < 0:
 			errs = append(errs, fmt.Errorf("%s: %s: no such NF block in %s", overlayPath, name, basePath))
+		case n != "" && findKey(baseRoot, nf) < 0:
+			errs = append(errs, fmt.Errorf("%s: %s extends the %s block, which %s lacks", overlayPath, name, nf, basePath))
 		default:
-			keep[name] = true
+			outputs[name] = true
 		}
 	}
-	if len(keep) == 1 && len(errs) == 0 {
+	if len(outputs) == 0 && len(errs) == 0 {
 		errs = append(errs, fmt.Errorf("%s: overlay names no NF block", overlayPath))
 	}
 	if len(errs) > 0 {
-		return nil, errors.Join(errs...)
+		return nil, nil, errors.Join(errs...)
 	}
-	mergeMap(baseRoot, patchRoot)
-
-	kept := baseRoot.Content[:0]
-	for i := 0; i < len(baseRoot.Content); i += 2 {
-		if keep[baseRoot.Content[i].Value] {
-			kept = append(kept, baseRoot.Content[i], baseRoot.Content[i+1])
+	// An instance block is itself a patch of its NF block: one the base lacks
+	// is added as written, nulls included, so that expandInstances can still
+	// remove keys of the NF block with them.
+	rest := &yaml.Node{Kind: yaml.MappingNode}
+	for i := 0; i < len(patchRoot.Content); i += 2 {
+		key, value := patchRoot.Content[i], patchRoot.Content[i+1]
+		if _, n, _ := nfOf(key.Value); n != "" && findKey(baseRoot, key.Value) < 0 {
+			baseRoot.Content = append(baseRoot.Content, key, value)
+			continue
 		}
+		rest.Content = append(rest.Content, key, value)
 	}
-	baseRoot.Content = kept
-
-	var out bytes.Buffer
-	enc := yaml.NewEncoder(&out)
-	enc.SetIndent(2)
-	if err = enc.Encode(baseRoot); err != nil {
-		return nil, fmt.Errorf("encode merged input: %w", err)
-	}
-	return out.Bytes(), enc.Close()
+	mergeMap(baseRoot, rest)
+	out, err := encodeNode(baseRoot)
+	return out, outputs, err
 }
 
 // documentMap parses data and returns its top-level mapping.

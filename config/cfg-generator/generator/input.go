@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 
 	amffactory "github.com/free5gc/amf/pkg/factory"
 	ausffactory "github.com/free5gc/ausf/pkg/factory"
@@ -32,6 +33,7 @@ import (
 // mnc "01" intact (a generic map would turn them into 4227 and 1).
 //
 // Every NF field is a pointer: an absent NF is nil and gets no output file.
+// Extra instances such as amf2 extend their NF block and are in Instances.
 type Input struct {
 	Global *global.Global       `yaml:"global"`
 	UPF    *upffactory.Config   `yaml:"upf,omitempty"`
@@ -50,6 +52,13 @@ type Input struct {
 	N3IWF  *n3iwffactory.Config `yaml:"n3iwf,omitempty"`
 	TNGF   *tngffactory.Config  `yaml:"tngf,omitempty"`
 	WebUI  *webuifactory.Config `yaml:"webui,omitempty"`
+
+	// Instances are the extra NF instances (amf2, upf1, ...), in input order.
+	Instances []Instance `yaml:"-"`
+
+	// outputs names the blocks an overlay generates; nil means all of them.
+	// The other blocks still serve as the anchor and derivation sources.
+	outputs map[string]bool
 }
 
 // supportedNFs maps the top-level keys accepted besides `global` to their
@@ -83,11 +92,16 @@ func LoadWithOverlay(path, overlay string) (*Input, error) {
 	if err != nil {
 		return nil, stageErr(StageInput, fmt.Errorf("%s: %w", path, err))
 	}
+	var outputs map[string]bool
 	if overlay != "" {
-		if data, err = applyOverlay(data, path, overlay); err != nil {
+		if data, outputs, err = applyOverlay(data, path, overlay); err != nil {
 			return nil, stageErr(StageInput, err)
 		}
 		path = path + " + " + overlay
+	}
+	data, own, err := expandInstances(data, path)
+	if err != nil {
+		return nil, stageErr(StageInput, err)
 	}
 
 	var probe struct {
@@ -112,7 +126,7 @@ func LoadWithOverlay(path, overlay string) (*Input, error) {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		if supportedNFs[k] == nil {
+		if nfTypeOf(k) == nil {
 			unknown = append(unknown, fmt.Errorf("%s: unsupported top-level key %q", path, k))
 		}
 	}
@@ -120,40 +134,92 @@ func LoadWithOverlay(path, overlay string) (*Input, error) {
 		return nil, stageErr(StageInput, unknown...)
 	}
 
-	in := &Input{}
+	in := &Input{outputs: outputs}
 	if err = yamlutil.Decode(data, in); err != nil {
 		return nil, stageErr(StageInput, fmt.Errorf("%s: %w", path, err))
+	}
+	if in.Instances, err = decodeInstances(data, path, own); err != nil {
+		return nil, stageErr(StageInput, err)
 	}
 	return in, nil
 }
 
-// Units binds every present NF block to its adapter, in run.sh start order.
+// Units binds every present NF block, then every instance, to its adapter,
+// in run.sh start order. With an overlay only the blocks it names are bound.
 func (in *Input) Units() []*adapter.Unit {
-	var units []*adapter.Unit
 	anchor := adapter.AMFSliceAnchor(in.AMF)
-	for _, u := range []*adapter.Unit{
-		adapter.Bind[upffactory.Config](adapter.UPFAdapter{Anchor: anchor}, in.UPF),
-		adapter.Bind[nrffactory.Config](adapter.NRFAdapter{}, in.NRF),
-		adapter.Bind[amffactory.Config](adapter.AMFAdapter{}, in.AMF),
-		adapter.Bind[smffactory.Config](adapter.SMFAdapter{Anchor: anchor}, in.SMF),
-		adapter.Bind[udrfactory.Config](adapter.UDRAdapter{}, in.UDR),
-		adapter.Bind[pcffactory.Config](adapter.PCFAdapter{}, in.PCF),
-		adapter.Bind[udmfactory.Config](adapter.UDMAdapter{}, in.UDM),
-		adapter.Bind[nssffactory.Config](adapter.NSSFAdapter{Anchor: anchor}, in.NSSF),
-		adapter.Bind[ausffactory.Config](adapter.AUSFAdapter{}, in.AUSF),
-		adapter.Bind[chffactory.Config](adapter.CHFAdapter{}, in.CHF),
-		adapter.Bind[neffactory.Config](adapter.NEFAdapter{}, in.NEF),
-		adapter.Bind[scpfactory.Config](adapter.SCPAdapter{Anchor: in.scpAnchor()}, in.SCP),
-		adapter.Bind[bsffactory.Config](adapter.BSFAdapter{}, in.BSF),
-		adapter.Bind[n3iwffactory.Config](adapter.N3IWFAdapter{Anchor: anchor}, in.N3IWF),
-		adapter.Bind[tngffactory.Config](adapter.TNGFAdapter{Anchor: anchor}, in.TNGF),
-		adapter.Bind[webuifactory.Config](adapter.WebUIAdapter{}, in.WebUI),
-	} {
-		if u != nil {
+	scp := in.scpAnchor()
+	var units []*adapter.Unit
+	add := func(key string, u *adapter.Unit) {
+		if u != nil && (in.outputs == nil || in.outputs[key]) {
 			units = append(units, u)
 		}
 	}
+	for _, b := range []struct {
+		nf  string
+		cfg any
+	}{
+		{"upf", in.UPF}, {"nrf", in.NRF}, {"amf", in.AMF}, {"smf", in.SMF}, {"udr", in.UDR},
+		{"pcf", in.PCF}, {"udm", in.UDM}, {"nssf", in.NSSF}, {"ausf", in.AUSF}, {"chf", in.CHF},
+		{"nef", in.NEF}, {"scp", in.SCP}, {"bsf", in.BSF}, {"n3iwf", in.N3IWF}, {"tngf", in.TNGF},
+		{"webui", in.WebUI},
+	} {
+		add(b.nf, bind(b.nf, b.cfg, anchor, scp, false, false))
+	}
+	for _, inst := range in.Instances {
+		u := bind(inst.NF, inst.Cfg, anchor, scp, true, inst.OwnNrfCertPem)
+		if u != nil {
+			u.NF = adapter.NFName(inst.Key)
+			u.FileName = instanceFile(u.FileName, strings.TrimPrefix(inst.Key, inst.NF))
+		}
+		add(inst.Key, u)
+	}
 	return units
+}
+
+// bind binds cfg (nil or a pointer to nf's config type) to nf's adapter.
+// An instance maps slices and DNNs through the amf block like every other
+// NF; own keeps the instance's nrfCertPem.
+func bind(nf string, cfg any, anchor *adapter.SliceAnchor, scp *adapter.SCPAnchor, instance, own bool) *adapter.Unit {
+	switch nf {
+	case "upf":
+		return bindAs[upffactory.Config](adapter.UPFAdapter{Anchor: anchor}, cfg, own)
+	case "nrf":
+		return bindAs[nrffactory.Config](adapter.NRFAdapter{}, cfg, own)
+	case "amf":
+		a := adapter.AMFAdapter{}
+		if instance {
+			a.Anchor = anchor
+		}
+		return bindAs[amffactory.Config](a, cfg, own)
+	case "smf":
+		return bindAs[smffactory.Config](adapter.SMFAdapter{Anchor: anchor}, cfg, own)
+	case "udr":
+		return bindAs[udrfactory.Config](adapter.UDRAdapter{}, cfg, own)
+	case "pcf":
+		return bindAs[pcffactory.Config](adapter.PCFAdapter{}, cfg, own)
+	case "udm":
+		return bindAs[udmfactory.Config](adapter.UDMAdapter{}, cfg, own)
+	case "nssf":
+		return bindAs[nssffactory.Config](adapter.NSSFAdapter{Anchor: anchor}, cfg, own)
+	case "ausf":
+		return bindAs[ausffactory.Config](adapter.AUSFAdapter{}, cfg, own)
+	case "chf":
+		return bindAs[chffactory.Config](adapter.CHFAdapter{}, cfg, own)
+	case "nef":
+		return bindAs[neffactory.Config](adapter.NEFAdapter{}, cfg, own)
+	case "scp":
+		return bindAs[scpfactory.Config](adapter.SCPAdapter{Anchor: scp}, cfg, own)
+	case "bsf":
+		return bindAs[bsffactory.Config](adapter.BSFAdapter{}, cfg, own)
+	case "n3iwf":
+		return bindAs[n3iwffactory.Config](adapter.N3IWFAdapter{Anchor: anchor}, cfg, own)
+	case "tngf":
+		return bindAs[tngffactory.Config](adapter.TNGFAdapter{Anchor: anchor}, cfg, own)
+	case "webui":
+		return bindAs[webuifactory.Config](adapter.WebUIAdapter{}, cfg, own)
+	}
+	return nil
 }
 
 // deriveNrfCertPem sets Global.NrfCertPem to the nrf block's

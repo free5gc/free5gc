@@ -41,6 +41,7 @@ func TestIntegrationOverlayFollowsGlobal(t *testing.T) {
 		"udrcfg.test.yaml", "pcfcfg.test.yaml", "udmcfg.test.yaml", "nssfcfg.test.yaml",
 		"ausfcfg.test.yaml", "chfcfg.test.yaml", "nefcfg.test.yaml", "scpcfg.test.yaml",
 		"bsfcfg.test.yaml", "n3iwfcfg.test.yaml", "tngfcfg.test.yaml",
+		"amfcfg1.test.yaml", "amfcfg2.test.yaml", "upfcfg1.test.yaml",
 	}
 	assert.Equal(t, want, res.Files)
 	sorted := append([]string(nil), want...)
@@ -77,6 +78,25 @@ func TestIntegrationOverlayFollowsGlobal(t *testing.T) {
 	assert.Equal(t, "001", tngf.Configuration.TNGFInfo.GlobalTNGFID.PLMNID.Mcc)
 	assert.Equal(t, "192.168.127.1", tngf.Configuration.RadiusBindAddr)
 	assert.Equal(t, "10.200.200.2", tngf.Configuration.GTPBindAddr)
+
+	// Instances extend the overlaid NF block and follow global like it.
+	amf1, err := amffactory.ReadConfig(filepath.Join(out, "amfcfg1.test.yaml"))
+	require.NoError(t, err)
+	assert.Equal(t, "AMF", amf1.Configuration.AmfName, "amf1 inherits the amf block")
+	assert.Equal(t, "fedcba", amf1.Configuration.PlmnSupportList[0].SNssaiList[0].Sd)
+	assert.Equal(t, "cert/nrf.pem", amf1.Configuration.NrfCertPem, "an instance keeps the nrfCertPem it writes")
+	amf2, err := amffactory.ReadConfig(filepath.Join(out, "amfcfg2.test.yaml"))
+	require.NoError(t, err)
+	c2 := amf2.Configuration
+	assert.Equal(t, "AMF2", c2.AmfName)
+	assert.Equal(t, "cafe01", c2.ServedGumaiList[0].AmfId)
+	assert.Equal(t, "001", c2.ServedGumaiList[0].PlmnId.Mcc, "global PLMN reaches the instance")
+	require.Len(t, c2.PlmnSupportList[0].SNssaiList, 1)
+	assert.Equal(t, "112233", c2.PlmnSupportList[0].SNssaiList[0].Sd, "mapped by value through the amf block")
+	upf1, err := upffactory.ReadConfig(filepath.Join(out, "upfcfg1.test.yaml"))
+	require.NoError(t, err)
+	assert.Equal(t, "10.200.200.102", upf1.Pfcp.Addr)
+	assert.Equal(t, "10.200.200.102", upf1.Gtpu.IfList[0].Addr, "inherited from the overlaid upf block")
 }
 
 func TestIntegrationOverlayRequiresSuffix(t *testing.T) {

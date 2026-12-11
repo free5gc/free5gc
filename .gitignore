@@ -71,3 +71,7 @@ config/scpcfg.test.yaml
 config/bsfcfg.test.yaml
 config/*cfg-*.bak.yaml
 config/*cfg.test-*.bak.yaml
+# extra NF instances (amf2, upf1, ...) and the multiUPF overlay outputs
+config/*cfg[0-9]*.yaml
+config/*cfg*.multiupf.yaml
+config/*cfg*.multiupf-*.bak.yaml

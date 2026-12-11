@@ -1170,3 +1170,30 @@ webui:
     enable: true
     level: info
     reportCaller: false
+
+# More instances of an NF: add a block named <nf><n> (amf2, upf2, ...). It
+# extends the <nf> block above, so write only what differs; the generator
+# writes config/<nf>cfg<n>.yaml. For example:
+#
+# amf2:
+#   configuration:
+#     amfName: AMF2
+#     ngapIpList:
+#       - 127.0.0.50
+#     sbi:
+#       registerIPv4: 127.0.0.19
+#       bindingIPv4: 127.0.0.19
+#     servedGuamiList:
+#       - plmnId:
+#           mcc: 208
+#           mnc: 93
+#         amfId: cafe01
+#
+# upf2:
+#   pfcp:
+#     addr: 127.0.0.9
+#     nodeID: 127.0.0.9
+#   gtpu:
+#     ifList:
+#       - addr: 127.0.0.9
+#         type: N3

@@ -249,6 +249,11 @@ for nf in upf n3iwf tngf; do
 done
 check "test config takes the overlay address" grep -q 'addr: 10.200.200.101' "${BOX}/config/upfcfg.test.yaml"
 check "test config follows the alternate global" grep -q 'mcc: "001"' "${BOX}/config/n3iwfcfg.test.yaml"
+for f in amfcfg1.test amfcfg2.test upfcfg1.test smfcfg1.multiupf upfcfg1.multiupf upfcfg6.multiupf; do
+    check "make generated instance ${f}.yaml" grep -qxF "${MARKER}" "${BOX}/config/${f}.yaml"
+done
+check "multiupf overlay generates only its instances" [ ! -e "${BOX}/config/amfcfg.multiupf.yaml" ]
+check "instance follows the alternate global" grep -q 'mcc: "001"' "${BOX}/config/amfcfg2.test.yaml"
 
 echo "Case 14b: make rebuilds a generator that is newer than its source"
 # A binary built after every generator source file, as after a git pull that

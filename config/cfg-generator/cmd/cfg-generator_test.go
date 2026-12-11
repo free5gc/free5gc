@@ -271,7 +271,7 @@ func TestCLIOverlayWritesSuffixedFiles(t *testing.T) {
 	assert.Equal(t, 0, code, "stderr: %s", stderr)
 	assert.Contains(t, stdout, "wrote [upfcfg.test.yaml nrfcfg.test.yaml amfcfg.test.yaml smfcfg.test.yaml "+
 		"udrcfg.test.yaml pcfcfg.test.yaml udmcfg.test.yaml nssfcfg.test.yaml ausfcfg.test.yaml chfcfg.test.yaml "+
-		"nefcfg.test.yaml scpcfg.test.yaml bsfcfg.test.yaml n3iwfcfg.test.yaml tngfcfg.test.yaml]")
+		"nefcfg.test.yaml scpcfg.test.yaml bsfcfg.test.yaml n3iwfcfg.test.yaml tngfcfg.test.yaml amfcfg1.test.yaml amfcfg2.test.yaml upfcfg1.test.yaml]")
 	assert.FileExists(t, filepath.Join(out, "upfcfg.test.yaml"))
 	assert.NoFileExists(t, filepath.Join(out, "upfcfg.yaml"), "default configs are not written")
 
