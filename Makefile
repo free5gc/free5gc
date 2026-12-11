@@ -10,7 +10,6 @@ WEBCONSOLE = webconsole
 
 CFG_GENERATOR = cfg-generator
 CFG_GENERATOR_PATH = config/cfg-generator
-CFG_GENERATOR_GO_FILES = $(shell find $(CFG_GENERATOR_PATH) -name "*.go" ! -name "*_test.go") $(CFG_GENERATOR_PATH)/go.mod
 GLOBAL_CONFIG ?= config/global-config.yaml
 GLOBAL_CONFIG_TEST ?= config/global-config.test.yaml
 
@@ -59,6 +58,12 @@ vpath %.go $(addprefix $(GO_SRC_PATH)/, $(GO_NF))
 # cfg-generator renders config/<nf>cfg.yaml from config/global-config.yaml;
 # run.sh calls it before starting the NFs. The explicit rule below takes
 # precedence over the $(GO_BIN_PATH)/% pattern rule used for the NFs.
+#
+# The binary is phony: go build runs every time and decides itself whether to
+# rebuild. File timestamps would miss changes in the NF modules the generator
+# compiles in (NFs/ and webconsole/), leaving a generator built against old
+# NF config types. An up-to-date build only takes a few seconds.
+.PHONY: $(GO_BIN_PATH)/$(CFG_GENERATOR)
 $(CFG_GENERATOR): $(GO_BIN_PATH)/$(CFG_GENERATOR)
 
 generate-config: $(CFG_GENERATOR)
@@ -66,7 +71,7 @@ generate-config: $(CFG_GENERATOR)
 	[ ! -f "$(GLOBAL_CONFIG_TEST)" ] || ./$(GO_BIN_PATH)/$(CFG_GENERATOR) -i "$(GLOBAL_CONFIG)" \
 		--overlay "$(GLOBAL_CONFIG_TEST)" --suffix .test -o ./config --strict
 
-$(GO_BIN_PATH)/$(CFG_GENERATOR): $(CFG_GENERATOR_GO_FILES)
+$(GO_BIN_PATH)/$(CFG_GENERATOR):
 	@echo "Start building $(@F)...."
 	cd $(CFG_GENERATOR_PATH) && \
 	CGO_ENABLED=0 go build -o $(ROOT_PATH)/$@ .

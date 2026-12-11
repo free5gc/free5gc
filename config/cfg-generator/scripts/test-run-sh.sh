@@ -250,6 +250,21 @@ done
 check "test config takes the overlay address" grep -q 'addr: 10.200.200.101' "${BOX}/config/upfcfg.test.yaml"
 check "test config follows the alternate global" grep -q 'mcc: "001"' "${BOX}/config/n3iwfcfg.test.yaml"
 
+echo "Case 14b: make rebuilds a generator that is newer than its source"
+# A binary built after every generator source file, as after a git pull that
+# only moves the NF modules: timestamps say up to date, go build does not.
+OTHER="${WORK}/other"
+mkdir -p "${OTHER}"
+printf 'module other\n\ngo 1.21\n' > "${OTHER}/go.mod"
+printf 'package main\n\nimport "fmt"\n\nfunc main() { fmt.Println("old generator") }\n' > "${OTHER}/main.go"
+(cd "${OTHER}" && CGO_ENABLED=0 go build -o "${BOX}/bin/cfg-generator" .)
+check "old generator in place" [ "$("${BOX}/bin/cfg-generator")" = "old generator" ]
+(cd "${BOX}" && make --no-print-directory -f "${REPO_ROOT}/Makefile" CFG_GENERATOR_PATH="${GEN_DIR}" cfg-generator > make2.out 2>&1)
+RC=$?
+check "make cfg-generator exit code 0 (got ${RC})" [ "${RC}" -eq 0 ]
+check "make ran go build again" grep -qF 'Start building cfg-generator' "${BOX}/make2.out"
+check "old generator replaced" grep -qF -- '--overlay' <("${BOX}/bin/cfg-generator" --help 2>&1)
+
 echo "Case 15: test entry points stop before networking when generation fails"
 BOX=$(new_sandbox entrypoints)
 ENTRY_STUBS="${BOX}/entry-stubs"
