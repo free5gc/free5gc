@@ -270,39 +270,15 @@ check "make cfg-generator exit code 0 (got ${RC})" [ "${RC}" -eq 0 ]
 check "make ran go build again" grep -qF 'Start building cfg-generator' "${BOX}/make2.out"
 check "old generator replaced" grep -qF -- '--overlay' <("${BOX}/bin/cfg-generator" --help 2>&1)
 
-echo "Case 15: test entry points stop before networking when generation fails"
-BOX=$(new_sandbox entrypoints)
-ENTRY_STUBS="${BOX}/entry-stubs"
-mkdir -p "${ENTRY_STUBS}"
-cat > "${ENTRY_STUBS}/make" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "${MAKE_LOG}"
-exit 42
-EOF
-cat > "${ENTRY_STUBS}/sudo" <<'EOF'
-#!/usr/bin/env bash
-[ "${1:-}" = "-v" ] && exit 0
-printf '%s\n' "$*" >> "${UNSAFE_LOG}"
-exit 99
-EOF
-cp "${ENTRY_STUBS}/sudo" "${ENTRY_STUBS}/ip"
-cp "${ENTRY_STUBS}/sudo" "${ENTRY_STUBS}/iptables"
-chmod +x "${ENTRY_STUBS}"/*
-for spec in test.sh:TestRegistration test_ci.sh:TestRegistration \
-    test_ulcl.sh:TestRequestTwoPDUSessions test_ci_ulcl.sh:TestRequestTwoPDUSessions \
-    test_multiUPF.sh:TestULCLAndMultiUPF; do
-    script=${spec%%:*}
-    scenario=${spec#*:}
-    : > "${BOX}/make.log"
-    : > "${BOX}/unsafe.log"
-    (cd "${BOX}" && PATH="${ENTRY_STUBS}:${STUBS}:${PATH}" \
-        MAKE_LOG="${BOX}/make.log" UNSAFE_LOG="${BOX}/unsafe.log" \
-        bash "${REPO_ROOT}/${script}" "${scenario}" > "${BOX}/${script}.out" 2>&1)
-    RC=$?
-    check "${script} propagates generation failure" [ "${RC}" -eq 42 ]
-    check "${script} uses the shared make target" grep -qx 'generate-config' "${BOX}/make.log"
-    check "${script} did not touch networking" [ ! -s "${BOX}/unsafe.log" ]
-done
+echo "Case 15: an invalid test overlay stops make before writing overlay outputs"
+BOX=$(new_sandbox invalidoverlay)
+printf 'oops: [\n' >> "${BOX}/config/global-config.test.yaml"
+(cd "${BOX}" && make --no-print-directory -f "${REPO_ROOT}/Makefile" CFG_GENERATOR_PATH="${GEN_DIR}" generate-config > make.out 2>&1)
+RC=$?
+check "make exits with an error (got ${RC})" [ "${RC}" -ne 0 ]
+check "default configs were generated before the overlay failure" grep -qxF "${MARKER}" "${BOX}/config/amfcfg.yaml"
+check "no overlay configs were written" [ "$(count "${BOX}/config" '*cfg*.test.yaml')" -eq 0 ]
+check "the next overlay was not generated" [ "$(count "${BOX}/config" '*cfg*.multiupf.yaml')" -eq 0 ]
 
 echo "Case 16: invalid NF config stops run.sh before any NF (exit 4)"
 BOX=$(new_sandbox nfinvalid)

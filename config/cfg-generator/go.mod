@@ -4,7 +4,7 @@ go 1.26.2
 
 require (
 	github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2
-	github.com/free5gc/openapi v1.3.1-0.20261114120255-a2fc2fa97b0e
+	github.com/free5gc/openapi v1.3.1-0.20261130024651-2520c432d4ed
 	github.com/google/go-cmp v0.7.0
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1

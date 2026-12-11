@@ -15,7 +15,7 @@ import (
 	tngffactory "github.com/free5gc/tngf/pkg/factory"
 )
 
-// testOverlay is the overlay test.sh uses, through make generate-config.
+// testOverlay is the overlay make generate-config uses for test environments.
 const testOverlay = "../../global-config.test.yaml"
 
 // TestIntegrationOverlayFollowsGlobal generates the test-environment configs from

@@ -1,4 +1,4 @@
-# Overlay for test_multiUPF.sh (TestULCLAndMultiUPF): one ULCL SMF and six
+# Multi-UPF overlay: one ULCL SMF and six
 # UPFs on top of the default NFs (make generate-config writes
 # config/smfcfg1.multiupf.yaml and config/upfcfg<n>.multiupf.yaml).
 #

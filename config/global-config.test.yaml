@@ -1,7 +1,6 @@
-# Test-environment overlay for global-config.yaml, used by test.sh and
-# test_ci.sh (make generate-config writes config/<nf>cfg.test.yaml). The
-# in-process NFs of the test/ package read these files from test/, so their
-# own certificate paths start with ../cert.
+# Test-environment overlay for global-config.yaml.
+# make generate-config writes config/<nf>cfg.test.yaml. The certificate
+# paths for in-process NFs are relative to the test working directory.
 #
 # amf1, amf2 and upf1 are extra instances (config/amfcfg1.test.yaml, ...).
 # Each extends its NF block below and writes only what differs.
@@ -252,8 +251,7 @@ amf2:
         - NEA2
     nrfCertPem: cert/nrf.pem
 
-# test_ulcl.sh and test_ci_ulcl.sh: the ULCL UPFs, which the scripts start one
-# per UPFns<nn> namespace after rewriting the address in the generated file.
+# ULCL UPF template. Each UPF needs an address in its UPFns<nn> namespace.
 upf1:
   pfcp:
     addr: 10.200.200.102

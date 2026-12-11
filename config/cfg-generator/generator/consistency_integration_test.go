@@ -61,7 +61,7 @@ var (
 		AMFToAN:     map[string]string{"127.0.0.18": "127.0.0.18"},
 		PCFOnlyDNNs: []string{"free5gc"},
 	}
-	// test.sh: the gNBs reach the AMF on 127.0.0.1, N3IWF/TNGF are inside the
+	// In the test overlay, the gNBs reach the AMF on 127.0.0.1, N3IWF/TNGF are inside the
 	// UPFns network namespace and use the AMF's 10.200.200.1 address; the UPF
 	// only serves the first UE pool; the overlay removes the UPF EES server,
 	// so SCP keeps its own upfUri.
@@ -128,7 +128,7 @@ func generateDefault(t *testing.T) outputs {
 	return readAll(t, out, "")
 }
 
-// generateTest renders the test.sh configs: global-config.yaml with the test
+// generateTest renders global-config.yaml with the test
 // overlay, written as <nf>cfg.test.yaml.
 func generateTest(t *testing.T) outputs {
 	t.Helper()
