@@ -24,7 +24,10 @@ import (
 //   - logger, timeouts (idleTimeout only): see applyCommon
 //
 // The tngf factory package only builds on Linux.
-type TNGFAdapter struct{}
+type TNGFAdapter struct {
+	// Anchor maps slices as the AMF block lists them; nil without one.
+	Anchor *SliceAnchor
+}
 
 var _ Adapter[tngffactory.Config] = TNGFAdapter{}
 
@@ -48,7 +51,7 @@ func formatTngfSst(sst int32) (string, error) {
 	return strings.ToUpper(strconv.FormatInt(int64(sst), 16)), nil
 }
 
-func (TNGFAdapter) Apply(g *global.Global, cfg *tngffactory.Config, r *Recorder) error {
+func (a TNGFAdapter) Apply(g *global.Global, cfg *tngffactory.Config, r *Recorder) error {
 	if g == nil {
 		return nil
 	}
@@ -71,7 +74,7 @@ func (TNGFAdapter) Apply(g *global.Global, cfg *tngffactory.Config, r *Recorder)
 			}
 		}
 	}
-	snssaiMap, err := buildValueMap(found.order, g.Snssais, "snssaiList", "tngf SupportedTAList")
+	snssaiMap, err := a.Anchor.snssaiMap(found.order, g.Snssais, "tngf SupportedTAList")
 	if err != nil {
 		return err
 	}

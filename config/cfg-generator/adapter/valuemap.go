@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/free5gc/openapi/models"
@@ -26,7 +27,8 @@ func (d *distinct[V]) add(v V) {
 // buildValueMap implements the value-mapping rule for multi-valued
 // identifiers such as S-NSSAI and DNN:
 //
-//  1. the caller collects the NF's distinct values in a fixed path order;
+//  1. the caller collects distinct values in a fixed path order: the AMF
+//     block's (see anchoredMap), or the NF's own when there is no AMF block;
 //  2. their count must equal len(global), otherwise it is an error and the
 //     generator does not guess;
 //  3. the result maps found[i] -> global[i].
@@ -44,6 +46,35 @@ func buildValueMap[V comparable](found, global []V, what, where string) (map[V]V
 	m := make(map[V]V, len(found))
 	for i, v := range found {
 		m[v] = global[i]
+	}
+	return m, nil
+}
+
+// anchoredMap builds the map from the AMF anchor, anchor[i] -> global[i], so
+// every NF renames the same old value to the same new value whatever order it
+// lists its values in. A value the NF uses must be one of AMF's (it is
+// renamed) or already one of global's (it is kept); anything else is an
+// error, since the generator cannot tell what it should become.
+//
+// A count mismatch between the anchor and global is reported once, by the AMF
+// adapter; here it returns a nil map and the NF is left alone.
+func anchoredMap[V comparable](anchor, found, global []V, what, anchorWhere, where string) (map[V]V, error) {
+	if global == nil || len(anchor) != len(global) {
+		return nil, nil
+	}
+	m, err := buildValueMap(anchor, global, what, anchorWhere)
+	if err != nil {
+		return nil, err
+	}
+	var unknown []V
+	for _, v := range found {
+		if _, ok := m[v]; !ok && !slices.Contains(global, v) {
+			unknown = append(unknown, v)
+		}
+	}
+	if len(unknown) > 0 {
+		return nil, fmt.Errorf("%s has %v, which is neither in %s nor in global %s",
+			where, unknown, anchorWhere, what)
 	}
 	return m, nil
 }

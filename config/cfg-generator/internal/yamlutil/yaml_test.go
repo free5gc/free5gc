@@ -1,8 +1,6 @@
 package yamlutil_test
 
 import (
-	"os"
-	"path/filepath"
 	"sync"
 	"testing"
 
@@ -11,26 +9,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestReadStrictAndDecode(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "input.yaml")
-	require.NoError(t, os.WriteFile(path, []byte("mcc: 001\nmnc: 01\nsd: 010203\n"), 0o600))
+func TestDecodeStrictAndDecode(t *testing.T) {
+	data := []byte("mcc: 001\nmnc: 01\nsd: 010203\n")
 	var envelope struct{ Mcc, Mnc, Sd string }
-	data, err := yamlutil.ReadStrict(path, &envelope)
-	require.NoError(t, err)
+	require.NoError(t, yamlutil.DecodeStrict(data, "input.yaml", &envelope))
 	assert.Equal(t, "001", envelope.Mcc)
 	assert.Equal(t, "01", envelope.Mnc)
 	assert.Equal(t, "010203", envelope.Sd)
 	var nf struct{ Mcc string }
 	require.NoError(t, yamlutil.Decode(data, &nf), "NF decoding remains lenient")
 	assert.Equal(t, envelope.Mcc, nf.Mcc)
-	for _, input := range []string{"mcc: 001\nunknown: x\n", "mcc: 001\nmcc: 002\n", "mcc: [broken\n"} {
-		require.NoError(t, os.WriteFile(path, []byte(input), 0o600))
-		_, err = yamlutil.ReadStrict(path, &envelope)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), path)
+
+	cases := map[string]string{
+		"unknown key":   "mcc: 001\nunknown: x\n",
+		"duplicate key": "mcc: 001\nmcc: 002\n",
+		"syntax error":  "mcc: [broken\n",
 	}
-	_, err = yamlutil.ReadStrict(filepath.Join(t.TempDir(), "missing.yaml"), &envelope)
-	require.Error(t, err)
+	for name, input := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := yamlutil.DecodeStrict([]byte(input), "input.yaml", &envelope)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "input.yaml")
+		})
+	}
 }
 
 func TestEncodeAndClone(t *testing.T) {

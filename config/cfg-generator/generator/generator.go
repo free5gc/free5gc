@@ -72,6 +72,7 @@ func Run(opts Options) (*Result, error) {
 			errs = append(errs, fmt.Errorf("%s: %w", u.NF, err))
 		}
 	}
+	errs = append(errs, in.checkUserPlane()...)
 	if len(errs) > 0 {
 		return nil, stageErr(StageAdapter, errs...)
 	}

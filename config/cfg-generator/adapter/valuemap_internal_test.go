@@ -52,6 +52,58 @@ func TestBuildValueMap(t *testing.T) {
 	})
 }
 
+func TestAnchoredMap(t *testing.T) {
+	anchor := []string{"a", "b"}
+	cases := []struct {
+		name    string
+		found   []string
+		global  []string
+		want    map[string]string
+		wantErr string
+	}{
+		{name: "nil global means not provided", found: []string{"a"}},
+		{
+			name: "renames by the anchor order, not the NF order", found: []string{"b", "a"},
+			global: []string{"x", "y"}, want: map[string]string{"a": "x", "b": "y"},
+		},
+		{
+			name: "same values in another order is a no-op", found: []string{"b", "a"},
+			global: []string{"a", "b"}, want: map[string]string{"a": "a", "b": "b"},
+		},
+		{
+			name: "a value already in global is kept", found: []string{"a", "y"},
+			global: []string{"x", "y"}, want: map[string]string{"a": "x", "b": "y"},
+		},
+		{
+			name: "a value in neither is an error", found: []string{"a", "c"}, global: []string{"x", "y"},
+			wantErr: "nf x has [c], which is neither in amf list nor in global dnnList",
+		},
+		{name: "count mismatch is left to the AMF adapter", found: []string{"a"}, global: []string{"x"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m, err := anchoredMap(anchor, tc.found, tc.global, "dnnList", "amf list", "nf x")
+			if tc.wantErr != "" {
+				require.EqualError(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, m)
+		})
+	}
+}
+
+func TestSliceAnchorWithoutAMFUsesNFOrder(t *testing.T) {
+	var a *SliceAnchor
+	m, err := a.dnnMap([]string{"b", "a"}, []string{"x", "y"}, "nf x")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"b": "x", "a": "y"}, m)
+
+	s, err := a.snssaiMap([]models.Snssai{{Sst: 1}}, []models.Snssai{{Sst: 2}}, "nf x")
+	require.NoError(t, err)
+	assert.Equal(t, map[models.Snssai]models.Snssai{{Sst: 1}: {Sst: 2}}, s)
+}
+
 func TestMapSnssai(t *testing.T) {
 	m := map[models.Snssai]models.Snssai{
 		{Sst: 1, Sd: "010203"}: {Sst: 1, Sd: "000001"}, // sd only

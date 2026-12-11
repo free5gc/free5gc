@@ -203,6 +203,33 @@ func TestSMFApplySnssaiOnlyInUserPlaneIsCollectedLast(t *testing.T) {
 	assert.Equal(t, models.Snssai{Sst: 4, Sd: "444444"}, *upf.SNssaiInfos[2].SNssai)
 }
 
+func TestSMFApplyFollowsAMFAnchor(t *testing.T) {
+	newA, newB := models.Snssai{Sst: 1, Sd: "000001"}, models.Snssai{Sst: 1, Sd: "000002"}
+	// AMF lists the slices in the opposite order of SMF's snssaiInfos.
+	anchor := &adapter.SliceAnchor{Snssais: []models.Snssai{sliceB, sliceA}, Dnns: []string{"internet"}}
+	g := &global.Global{Snssais: []models.Snssai{newA, newB}, Dnns: []string{"ims"}}
+
+	t.Run("renames by value", func(t *testing.T) {
+		cfg := newFullSMFConfig()
+		require.NoError(t, adapter.SMFAdapter{Anchor: anchor}.Apply(g, cfg, &adapter.Recorder{}))
+		c := cfg.Configuration
+		assert.Equal(t, newB, *c.SNssaiInfo[0].SNssai, "sliceA is AMF's second slice")
+		assert.Equal(t, newA, *c.SNssaiInfo[1].SNssai, "sliceB is AMF's first slice")
+		assert.Equal(t, newB, *c.UserPlaneInformation.UPNodes["UPF"].SNssaiInfos[0].SNssai)
+		assert.Equal(t, "ims", c.SNssaiInfo[0].DnnInfos[0].Dnn)
+	})
+
+	t.Run("slice not in AMF", func(t *testing.T) {
+		cfg := newFullSMFConfig()
+		r := &adapter.Recorder{}
+		only := &adapter.SliceAnchor{Snssais: []models.Snssai{sliceA, {Sst: 9}}}
+		err := adapter.SMFAdapter{Anchor: only}.Apply(&global.Global{Snssais: []models.Snssai{newA, newB}}, cfg, r)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "which is neither in amf plmnSupportList[*].snssaiList nor in global snssaiList")
+		assert.Empty(t, r.Changes)
+	})
+}
+
 func TestSMFApplyDnn(t *testing.T) {
 	cfg := newFullSMFConfig()
 	changes := applySMF(t, &global.Global{Dnns: []string{"ims"}}, cfg)

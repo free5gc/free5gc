@@ -41,7 +41,7 @@ func applyOverlay(base []byte, basePath, overlayPath string) ([]byte, error) {
 		name := patchRoot.Content[i].Value
 		switch {
 		case name == "global":
-		case !supportedNFs[name]:
+		case supportedNFs[name] == nil:
 			errs = append(errs, fmt.Errorf("%s: unsupported top-level key %q", overlayPath, name))
 		case findKey(baseRoot, name) < 0:
 			errs = append(errs, fmt.Errorf("%s: %s: no such NF block in %s", overlayPath, name, basePath))

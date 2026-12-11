@@ -134,6 +134,7 @@ type outputs struct {
 }
 
 func decodeAll(t *testing.T, dir string) outputs {
+	t.Helper()
 	p := func(f string) string { return filepath.Join(dir, f) }
 	return outputs{
 		UPF:   decodeFile[upffactory.Config](t, p("upfcfg.yaml")),
@@ -450,6 +451,7 @@ func TestIntegrationAllNFsAdapterErrors(t *testing.T) {
 		name    string
 		global  string
 		wantMsg []string
+		notMsg  []string
 	}{
 		{
 			name:    "global nrf does not match the NRF's own SBI",
@@ -476,9 +478,10 @@ func TestIntegrationAllNFsAdapterErrors(t *testing.T) {
 			},
 		},
 		{
-			name:    "UPF DNN count differs",
+			name:    "DNN count differs from AMF, reported once",
 			global:  "global:\n  dnnList: [a, b]",
-			wantMsg: []string{"[adapter] upf: global dnnList has 2 entries but upf dnnList has 1 distinct value(s) [internet]"},
+			wantMsg: []string{"[adapter] amf: global dnnList has 2 entries but amf supportDnnList has 1 distinct value(s) [internet]"},
+			notMsg:  []string{"[adapter] upf:", "[adapter] smf:"},
 		},
 	}
 	for _, tc := range cases {
@@ -489,6 +492,9 @@ func TestIntegrationAllNFsAdapterErrors(t *testing.T) {
 			assert.Equal(t, 3, generator.ExitCode(err))
 			for _, m := range tc.wantMsg {
 				assert.Contains(t, err.Error(), m)
+			}
+			for _, m := range tc.notMsg {
+				assert.NotContains(t, err.Error(), m)
 			}
 			assert.Empty(t, snapshot(t, out), "nothing written")
 		})
@@ -580,9 +586,9 @@ func TestIntegrationValueMappingMismatchExitCode(t *testing.T) {
     - {sst: 1, sd: "000003"}`), out)
 	require.Error(t, err)
 	assert.Equal(t, 3, generator.ExitCode(err))
-	// Both NFs are reported in one run.
+	// AMF, the anchor, reports it once; SMF follows AMF.
 	assert.Contains(t, err.Error(), "[adapter] amf: global snssaiList has 3 entries")
-	assert.Contains(t, err.Error(), "[adapter] smf: global snssaiList has 3 entries")
+	assert.NotContains(t, err.Error(), "[adapter] smf:")
 	assert.Equal(t, before, snapshot(t, out))
 }
 
@@ -649,4 +655,111 @@ func TestIntegrationNrfCertPemFromNRFBlock(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "nrfCertPem")
 	})
+}
+
+// smfSlicesSwapped returns the sample NF blocks with SMF's two snssaiInfos in
+// the opposite order of AMF's slices. Both entries carry the same dnnInfos, so
+// the swap does not change what SMF serves.
+func smfSlicesSwapped(t *testing.T) string {
+	t.Helper()
+	blocks := strings.ReplaceAll(testfixture.NFBlocks(t), "\r\n", "\n")
+	first := "    snssaiInfos:\n      - sNssai:\n          sst: 1\n          sd: 010203\n"
+	second := "      - sNssai:\n          sst: 1\n          sd: 112233\n"
+	i := strings.Index(blocks, first)
+	require.GreaterOrEqual(t, i, 0, "SMF snssaiInfos starts with 010203")
+	j := strings.Index(blocks[i+len(first):], second)
+	require.GreaterOrEqual(t, j, 0, "SMF snssaiInfos continues with 112233")
+	j += i + len(first)
+	return blocks[:i] + strings.Replace(first, "010203", "112233", 1) +
+		blocks[i+len(first):j] + strings.Replace(second, "112233", "010203", 1) + blocks[j+len(second):]
+}
+
+// TestIntegrationSliceOrderFollowsAMF checks that an NF listing its slices in
+// another order than AMF is renamed by value, not by position.
+func TestIntegrationSliceOrderFollowsAMF(t *testing.T) {
+	blocks := smfSlicesSwapped(t)
+
+	t.Run("same values in another order change nothing", func(t *testing.T) {
+		res, err := run(t, writeFile(t, "input.yaml", "global:\n  snssaiList:\n"+
+			"    - {sst: 1, sd: \"010203\"}\n    - {sst: 1, sd: \"112233\"}\n"+blocks), t.TempDir())
+		require.NoError(t, err)
+		for _, c := range res.Changes {
+			assert.NotContains(t, c.Path, "sNssai", "%s %s changed", c.NF, c.Path)
+		}
+	})
+
+	t.Run("new values follow AMF's order", func(t *testing.T) {
+		out := t.TempDir()
+		_, err := run(t, writeFile(t, "input.yaml", "global:\n  snssaiList:\n"+
+			"    - {sst: 1, sd: 0000AA}\n    - {sst: 1, sd: 0000BB}\n"+blocks), out)
+		require.NoError(t, err)
+		got := decodeAll(t, out)
+		amf := got.AMF.Configuration.PlmnSupportList[0].SNssaiList
+		assert.Equal(t, "0000AA", amf[0].Sd, "AMF's first slice was 010203")
+		smf := got.SMF.Configuration.SNssaiInfo
+		assert.Equal(t, "0000BB", smf[0].SNssai.Sd, "SMF's first entry was 112233")
+		assert.Equal(t, "0000AA", smf[1].SNssai.Sd, "SMF's second entry was 010203")
+	})
+}
+
+// TestIntegrationUserPlaneMismatch changes one of the UPF addresses written
+// in both the SMF and the UPF block and expects the run to stop.
+func TestIntegrationUserPlaneMismatch(t *testing.T) {
+	blocks := strings.ReplaceAll(testfixture.NFBlocks(t), "\r\n", "\n")
+	cases := []struct {
+		name, old, new, want string
+	}{
+		{
+			name: "UPF pfcp nodeID",
+			old:  "    addr: 127.0.0.8\n    nodeID: 127.0.0.8\n", new: "    addr: 127.0.0.8\n    nodeID: 127.0.0.99\n",
+			want: "[adapter] smf: no UPF node in userplaneInformation has upf pfcp.nodeID 127.0.0.99 (smf UPF nodeIDs [127.0.0.8])",
+		},
+		{
+			name: "SMF UPF node addr",
+			old:  "          nodeID: 127.0.0.8\n          addr: 127.0.0.8\n", new: "          nodeID: 127.0.0.8\n          addr: 127.0.0.99\n",
+			want: "[adapter] smf: upNodes.UPF.addr 127.0.0.99 does not match upf pfcp.addr 127.0.0.8",
+		},
+		{
+			name: "SMF N3 endpoint",
+			old:  "              endpoints:\n                - 127.0.0.8\n", new: "              endpoints:\n                - 127.0.0.99\n",
+			want: "[adapter] smf: upNodes.UPF.interfaces[0] N3 endpoint 127.0.0.99 is not an N3 address in upf gtpu.ifList [127.0.0.8]",
+		},
+		{
+			name: "UPF gtpu address",
+			old:  "    ifList:\n      - addr: 127.0.0.8\n", new: "    ifList:\n      - addr: 127.0.0.99\n",
+			want: "[adapter] smf: upNodes.UPF.interfaces[0] N3 endpoint 127.0.0.8 is not an N3 address in upf gtpu.ifList [127.0.0.99]",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, 1, strings.Count(blocks, tc.old), "fixture text is unique")
+			out := t.TempDir()
+			_, err := run(t, writeFile(t, "input.yaml", strings.Replace(blocks, tc.old, tc.new, 1)), out)
+			require.Error(t, err)
+			assert.Equal(t, 3, generator.ExitCode(err))
+			assert.Contains(t, err.Error(), tc.want)
+			assert.Empty(t, snapshot(t, out), "nothing written")
+		})
+	}
+
+	t.Run("SMF without a UPF block is not checked", func(t *testing.T) {
+		_, err := run(t, writeFile(t, "input.yaml", testfixture.NFBlocks(t, "smf")), t.TempDir())
+		require.NoError(t, err)
+	})
+}
+
+func TestIntegrationDuplicateKeysRejected(t *testing.T) {
+	cases := map[string]string{
+		"in global":      "global:\n  tac: \"000001\"\n  tac: \"000002\"\n",
+		"top-level NF":   "amf:\n  info: {version: 1.0.9}\namf:\n  info: {version: 1.0.9}\n",
+		"inside a block": "amf:\n  configuration:\n    amfName: a\n    amfName: b\n",
+	}
+	for name, input := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := run(t, writeFile(t, "input.yaml", input), t.TempDir())
+			require.Error(t, err)
+			assert.Equal(t, 1, generator.ExitCode(err))
+			assert.Contains(t, err.Error(), "already set in")
+		})
+	}
 }

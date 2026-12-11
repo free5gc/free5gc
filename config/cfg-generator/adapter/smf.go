@@ -1,7 +1,6 @@
 package adapter
 
 import (
-	"errors"
 	"fmt"
 	"sort"
 
@@ -21,32 +20,34 @@ import (
 //     upNodes.<node>.interfaces[*].networkInstances[*] follow the same mapping
 //   - nrf, nrfCertPem, sbiScheme, logger, timeouts: see applyCommon
 //
-// upNodes is a map; nodes are always visited in sorted name order so that
-// value collection and the change log are deterministic.
-type SMFAdapter struct{}
+// Value mapping follows the AMF block (see SliceAnchor), so the order of
+// slices and DNNs here does not matter. upNodes is a map; nodes are always
+// visited in sorted name order so that the change log is deterministic.
+type SMFAdapter struct {
+	// Anchor maps slices and DNNs as the AMF block lists them; nil without one.
+	Anchor *SliceAnchor
+}
 
 var _ Adapter[smffactory.Config] = SMFAdapter{}
 
 func (SMFAdapter) NF() NFName       { return SMF }
 func (SMFAdapter) FileName() string { return "smfcfg.yaml" }
 
-func (SMFAdapter) Apply(g *global.Global, cfg *smffactory.Config, r *Recorder) error {
+func (a SMFAdapter) Apply(g *global.Global, cfg *smffactory.Config, r *Recorder) error {
 	if g == nil {
 		return nil
 	}
 	c := cfg.Configuration
 	if c == nil {
-		return errors.New("configuration block is missing")
+		return errMissingConfiguration
 	}
 	nodes := sortedNodeNames(c.UserPlaneInformation.UPNodes)
 
-	snssaiMap, err := buildValueMap(smfSnssais(c, nodes), g.Snssais, "snssaiList",
-		"smf snssaiInfos/userplaneInformation")
+	snssaiMap, err := a.Anchor.snssaiMap(smfSnssais(c, nodes), g.Snssais, "smf snssaiInfos/userplaneInformation")
 	if err != nil {
 		return err
 	}
-	dnnMap, err := buildValueMap(smfDnns(c, nodes), g.Dnns, "dnnList",
-		"smf snssaiInfos/userplaneInformation")
+	dnnMap, err := a.Anchor.dnnMap(smfDnns(c, nodes), g.Dnns, "smf snssaiInfos/userplaneInformation")
 	if err != nil {
 		return err
 	}

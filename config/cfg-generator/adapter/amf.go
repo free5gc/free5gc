@@ -1,7 +1,6 @@
 package adapter
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/free5gc/openapi/models"
@@ -32,15 +31,15 @@ func (a AMFAdapter) Apply(g *global.Global, cfg *amffactory.Config, r *Recorder)
 	}
 	c := cfg.Configuration
 	if c == nil {
-		return errors.New("configuration block is missing")
+		return errMissingConfiguration
 	}
 
 	// Build every value map first so a mismatch fails before any change.
-	snssaiMap, err := buildValueMap(amfSnssais(c), g.Snssais, "snssaiList", "amf plmnSupportList[*].snssaiList")
+	snssaiMap, err := buildValueMap(amfSnssais(c), g.Snssais, "snssaiList", amfSnssaiWhere)
 	if err != nil {
 		return err
 	}
-	dnnMap, err := buildValueMap(amfDnns(c), g.Dnns, "dnnList", "amf supportDnnList")
+	dnnMap, err := buildValueMap(amfDnns(c), g.Dnns, "dnnList", amfDnnWhere)
 	if err != nil {
 		return err
 	}

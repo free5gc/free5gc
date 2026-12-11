@@ -18,14 +18,17 @@ import (
 //   - logger, timeouts (idleTimeout only): see applyCommon
 //
 // The n3iwf factory package only builds on Linux.
-type N3IWFAdapter struct{}
+type N3IWFAdapter struct {
+	// Anchor maps slices as the AMF block lists them; nil without one.
+	Anchor *SliceAnchor
+}
 
 var _ Adapter[n3iwffactory.Config] = N3IWFAdapter{}
 
 func (N3IWFAdapter) NF() NFName       { return N3IWF }
 func (N3IWFAdapter) FileName() string { return "n3iwfcfg.yaml" }
 
-func (N3IWFAdapter) Apply(g *global.Global, cfg *n3iwffactory.Config, r *Recorder) error {
+func (a N3IWFAdapter) Apply(g *global.Global, cfg *n3iwffactory.Config, r *Recorder) error {
 	if g == nil {
 		return nil
 	}
@@ -43,7 +46,7 @@ func (N3IWFAdapter) Apply(g *global.Global, cfg *n3iwffactory.Config, r *Recorde
 				}
 			}
 		}
-		snssaiMap, err := buildValueMap(found.order, g.Snssais, "snssaiList", "n3iwf supportedTAList")
+		snssaiMap, err := a.Anchor.snssaiMap(found.order, g.Snssais, "n3iwf supportedTAList")
 		if err != nil {
 			return err
 		}

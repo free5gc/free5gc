@@ -25,7 +25,9 @@ type Global struct {
 	// Tac is the tracking area code, a 6-digit hex string such as "000001".
 	Tac *string `yaml:"tac,omitempty"`
 	// Snssais are the slices. Applied by value mapping: the i-th distinct
-	// S-NSSAI found in an NF config is replaced by Snssais[i].
+	// S-NSSAI of the AMF block is replaced by Snssais[i], and every NF renames
+	// that same S-NSSAI the same way. Without an AMF block each NF uses its own
+	// order.
 	Snssais []models.Snssai `yaml:"snssaiList,omitempty"`
 	// Dnns are the data network names, applied by value mapping like Snssais.
 	Dnns []string `yaml:"dnnList,omitempty"`

@@ -43,20 +43,28 @@ type NSSFAdapter struct {
 	Anchor *SliceAnchor
 }
 
-// SliceAnchor identifies the home PLMN and slices of this deployment.
+// SliceAnchor identifies the home PLMN, slices and DNNs of this deployment,
+// as the AMF block lists them. The other NFs map global snssaiList and dnnList
+// through it, so their own ordering does not matter.
 type SliceAnchor struct {
 	Plmn    *models.PlmnId
 	Snssais []models.Snssai
+	Dnns    []string
 }
 
+const (
+	amfSnssaiWhere = "amf plmnSupportList[*].snssaiList"
+	amfDnnWhere    = "amf supportDnnList"
+)
+
 // AMFSliceAnchor copies AMF's first plmnSupportList PLMN and its distinct
-// S-NSSAIs. Call it before any adapter runs. It returns nil when cfg has no
-// configuration block.
+// S-NSSAIs and DNNs. Call it before any adapter runs. It returns nil when cfg
+// has no configuration block.
 func AMFSliceAnchor(cfg *amffactory.Config) *SliceAnchor {
 	if cfg == nil || cfg.Configuration == nil {
 		return nil
 	}
-	a := &SliceAnchor{Snssais: amfSnssais(cfg.Configuration)}
+	a := &SliceAnchor{Snssais: amfSnssais(cfg.Configuration), Dnns: amfDnns(cfg.Configuration)}
 	for _, item := range cfg.Configuration.PlmnSupportList {
 		if item.PlmnId != nil {
 			p := *item.PlmnId
@@ -65,6 +73,23 @@ func AMFSliceAnchor(cfg *amffactory.Config) *SliceAnchor {
 		}
 	}
 	return a
+}
+
+// snssaiMap maps global snssaiList for an NF whose distinct S-NSSAIs are
+// found. Without an anchor (no AMF block) the NF's own order is used.
+func (a *SliceAnchor) snssaiMap(found, global []models.Snssai, where string) (map[models.Snssai]models.Snssai, error) {
+	if a == nil {
+		return buildValueMap(found, global, "snssaiList", where)
+	}
+	return anchoredMap(a.Snssais, found, global, "snssaiList", amfSnssaiWhere, where)
+}
+
+// dnnMap is snssaiMap for global dnnList.
+func (a *SliceAnchor) dnnMap(found, global []string, where string) (map[string]string, error) {
+	if a == nil {
+		return buildValueMap(found, global, "dnnList", where)
+	}
+	return anchoredMap(a.Dnns, found, global, "dnnList", amfDnnWhere, where)
 }
 
 var _ Adapter[nssffactory.Config] = NSSFAdapter{}
@@ -175,7 +200,7 @@ func (n NSSFAdapter) applySlices(g *global.Global, c *nssffactory.Configuration,
 			fmt.Sprint(g.Snssais))
 		return false, nil
 	}
-	m, err := buildValueMap(n.Anchor.Snssais, g.Snssais, "snssaiList", "amf plmnSupportList[*].snssaiList")
+	m, err := buildValueMap(n.Anchor.Snssais, g.Snssais, "snssaiList", amfSnssaiWhere)
 	if err != nil {
 		return false, err
 	}

@@ -20,7 +20,7 @@ func unknownNFKeys(data []byte, source string) ([]error, error) {
 	if err != nil {
 		return nil, err
 	}
-	types := nfTypes()
+	types := supportedNFs
 	var paths []string
 	for i := 0; i < len(root.Content); i += 2 {
 		name := root.Content[i].Value

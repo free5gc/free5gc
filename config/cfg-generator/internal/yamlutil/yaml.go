@@ -3,23 +3,9 @@ package yamlutil
 
 import (
 	"fmt"
-	"os"
 
 	"gopkg.in/yaml.v2"
 )
-
-// ReadStrict reads once and checks the typed envelope before NF decoding.
-// The caller can inspect the envelope's inline map for unsupported NF names.
-func ReadStrict(path string, envelope any) ([]byte, error) {
-	data, err := os.ReadFile(path)
-	if err == nil {
-		err = DecodeStrict(data, path, envelope)
-	}
-	if err != nil {
-		return nil, err
-	}
-	return data, nil
-}
 
 // DecodeStrict checks data, named name in errors, against the typed envelope.
 func DecodeStrict(data []byte, name string, envelope any) error {

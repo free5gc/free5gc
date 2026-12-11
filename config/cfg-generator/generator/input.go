@@ -52,25 +52,22 @@ type Input struct {
 	WebUI  *webuifactory.Config `yaml:"webui,omitempty"`
 }
 
-// supportedNFs lists the top-level keys accepted besides `global`.
-var supportedNFs = map[string]bool{
-	string(adapter.UPF): true, string(adapter.NRF): true, string(adapter.AMF): true,
-	string(adapter.SMF): true, string(adapter.UDR): true, string(adapter.PCF): true,
-	string(adapter.UDM): true, string(adapter.NSSF): true, string(adapter.AUSF): true,
-	string(adapter.CHF): true, string(adapter.NEF): true, string(adapter.SCP): true,
-	string(adapter.BSF): true, string(adapter.N3IWF): true, string(adapter.TNGF): true,
-	string(adapter.WEBUI): true,
-}
+// supportedNFs maps the top-level keys accepted besides `global` to their
+// config types, as the Input fields declare them.
+var supportedNFs = nfTypes()
 
 // Load reads and decodes the integrated input file.
 //
-// It decodes twice:
-//  1. strictly, to reject unknown keys inside `global` and unknown top-level
-//     keys (yaml.v2 non-strict decoding would silently ignore a typo);
-//  2. leniently with yaml.v2, exactly as the NFs' own loaders decode their
+// It parses the input three times:
+//  1. strictly, to reject unknown keys inside `global`, unknown top-level
+//     keys and duplicate keys (yaml.v2 non-strict decoding would silently
+//     ignore a typo);
+//  2. as yaml.v3 nodes, to reject keys an NF block's config type does not
+//     have (see unknownNFKeys);
+//  3. leniently with yaml.v2, exactly as the NFs' own loaders decode their
 //     files, so NF blocks accept whatever the NFs accept.
 //
-// Step 2 deliberately does not use free-ran-ue/util.LoadFromYaml: on a decode
+// Step 3 deliberately does not use free-ran-ue/util.LoadFromYaml: on a decode
 // error it returns before closing the file (util v0.2.1, yaml.go), which
 // leaks the handle and, on Windows, keeps the file locked. It also pulls in
 // gin, quic-go and the MongoDB driver as transitive dependencies. The decode
@@ -115,7 +112,7 @@ func LoadWithOverlay(path, overlay string) (*Input, error) {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		if !supportedNFs[k] {
+		if supportedNFs[k] == nil {
 			unknown = append(unknown, fmt.Errorf("%s: unsupported top-level key %q", path, k))
 		}
 	}
@@ -133,22 +130,23 @@ func LoadWithOverlay(path, overlay string) (*Input, error) {
 // Units binds every present NF block to its adapter, in run.sh start order.
 func (in *Input) Units() []*adapter.Unit {
 	var units []*adapter.Unit
+	anchor := adapter.AMFSliceAnchor(in.AMF)
 	for _, u := range []*adapter.Unit{
-		adapter.Bind[upffactory.Config](adapter.UPFAdapter{}, in.UPF),
+		adapter.Bind[upffactory.Config](adapter.UPFAdapter{Anchor: anchor}, in.UPF),
 		adapter.Bind[nrffactory.Config](adapter.NRFAdapter{}, in.NRF),
 		adapter.Bind[amffactory.Config](adapter.AMFAdapter{}, in.AMF),
-		adapter.Bind[smffactory.Config](adapter.SMFAdapter{}, in.SMF),
+		adapter.Bind[smffactory.Config](adapter.SMFAdapter{Anchor: anchor}, in.SMF),
 		adapter.Bind[udrfactory.Config](adapter.UDRAdapter{}, in.UDR),
 		adapter.Bind[pcffactory.Config](adapter.PCFAdapter{}, in.PCF),
 		adapter.Bind[udmfactory.Config](adapter.UDMAdapter{}, in.UDM),
-		adapter.Bind[nssffactory.Config](adapter.NSSFAdapter{Anchor: adapter.AMFSliceAnchor(in.AMF)}, in.NSSF),
+		adapter.Bind[nssffactory.Config](adapter.NSSFAdapter{Anchor: anchor}, in.NSSF),
 		adapter.Bind[ausffactory.Config](adapter.AUSFAdapter{}, in.AUSF),
 		adapter.Bind[chffactory.Config](adapter.CHFAdapter{}, in.CHF),
 		adapter.Bind[neffactory.Config](adapter.NEFAdapter{}, in.NEF),
 		adapter.Bind[scpfactory.Config](adapter.SCPAdapter{Anchor: in.scpAnchor()}, in.SCP),
 		adapter.Bind[bsffactory.Config](adapter.BSFAdapter{}, in.BSF),
-		adapter.Bind[n3iwffactory.Config](adapter.N3IWFAdapter{}, in.N3IWF),
-		adapter.Bind[tngffactory.Config](adapter.TNGFAdapter{}, in.TNGF),
+		adapter.Bind[n3iwffactory.Config](adapter.N3IWFAdapter{Anchor: anchor}, in.N3IWF),
+		adapter.Bind[tngffactory.Config](adapter.TNGFAdapter{Anchor: anchor}, in.TNGF),
 		adapter.Bind[webuifactory.Config](adapter.WebUIAdapter{}, in.WebUI),
 	} {
 		if u != nil {

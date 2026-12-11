@@ -17,14 +17,17 @@ import (
 //   - logger:  logger.*
 //
 // UPF has no SBI, NRF, timeouts or database fields.
-type UPFAdapter struct{}
+type UPFAdapter struct {
+	// Anchor maps DNNs as the AMF block lists them; nil without one.
+	Anchor *SliceAnchor
+}
 
 var _ Adapter[upffactory.Config] = UPFAdapter{}
 
 func (UPFAdapter) NF() NFName       { return UPF }
 func (UPFAdapter) FileName() string { return "upfcfg.yaml" }
 
-func (UPFAdapter) Apply(g *global.Global, cfg *upffactory.Config, r *Recorder) error {
+func (a UPFAdapter) Apply(g *global.Global, cfg *upffactory.Config, r *Recorder) error {
 	if g == nil {
 		return nil
 	}
@@ -33,7 +36,7 @@ func (UPFAdapter) Apply(g *global.Global, cfg *upffactory.Config, r *Recorder) e
 	for _, d := range cfg.DnnList {
 		found.add(d.Dnn)
 	}
-	dnnMap, err := buildValueMap(found.order, g.Dnns, "dnnList", "upf dnnList")
+	dnnMap, err := a.Anchor.dnnMap(found.order, g.Dnns, "upf dnnList")
 	if err != nil {
 		return err
 	}
