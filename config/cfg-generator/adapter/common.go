@@ -18,16 +18,16 @@ type commonFields struct {
 	ReadIdleTimeout **time.Duration // configuration.readIdleTimeout
 	PingTimeout     **time.Duration // configuration.pingTimeout
 
-	SbiScheme *string // configuration.sbi.scheme
-	NrfUri    *string // configuration.nrfUri
+	SbiScheme  *string // configuration.sbi.scheme
+	NrfUri     *string // configuration.nrfUri
+	NrfCertPem *string // configuration.nrfCertPem
 
 	MongoName *string // configuration.mongodb.name
 	MongoUrl  *string // configuration.mongodb.url
 	MongoPath string  // path prefix for the change log, e.g. "mongodb"
 }
 
-// applyCommon applies logger, timeouts, sbiScheme, nrf and mongodb
-// (docs/global-mapping.md §1.5-§1.9).
+// applyCommon applies logger, timeouts, sbiScheme, nrf, nrfCertPem and mongodb.
 func applyCommon(g *global.Global, nf NFName, f commonFields, r *Recorder) {
 	if l := g.Logger; l != nil {
 		if l.Enable != nil && f.LoggerEnable != nil {
@@ -58,6 +58,9 @@ func applyCommon(g *global.Global, nf NFName, f commonFields, r *Recorder) {
 	}
 	if g.Nrf != nil && f.NrfUri != nil {
 		Set(r, nf, "nrfUri", f.NrfUri, g.Nrf.URI())
+	}
+	if g.NrfCertPem != nil && f.NrfCertPem != nil {
+		Set(r, nf, "nrfCertPem", f.NrfCertPem, *g.NrfCertPem)
 	}
 	if m := g.MongoDB; m != nil {
 		name, url := f.MongoPath+".name", f.MongoPath+".url"

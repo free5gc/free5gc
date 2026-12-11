@@ -254,7 +254,7 @@ func TestCLIExitCodes(t *testing.T) {
 	}
 }
 
-func TestExitCodeMapping(t *testing.T) {
+func TestCLIExitCodeMapping(t *testing.T) {
 	// The CLI relies on generator.ExitCode; keep the documented values fixed.
 	assert.Equal(t, 1, generator.StageInput.ExitCode())
 	assert.Equal(t, 2, generator.StageGlobal.ExitCode())
@@ -262,4 +262,20 @@ func TestExitCodeMapping(t *testing.T) {
 	assert.Equal(t, 4, generator.StageValidate.ExitCode())
 	assert.Equal(t, 5, generator.StagePublish.ExitCode())
 	assert.Equal(t, 6, generator.StageStrict.ExitCode())
+}
+
+func TestCLIOverlayWritesSuffixedFiles(t *testing.T) {
+	out := t.TempDir()
+	code, stdout, stderr := runCLI("-i", allInput(t, globalAllApplied),
+		"--overlay", "../../global-config.test.yaml", "--suffix", ".test", "-o", out, "--strict")
+	assert.Equal(t, 0, code, "stderr: %s", stderr)
+	assert.Contains(t, stdout, "wrote [upfcfg.test.yaml nrfcfg.test.yaml amfcfg.test.yaml smfcfg.test.yaml "+
+		"udrcfg.test.yaml pcfcfg.test.yaml udmcfg.test.yaml nssfcfg.test.yaml ausfcfg.test.yaml chfcfg.test.yaml "+
+		"nefcfg.test.yaml scpcfg.test.yaml bsfcfg.test.yaml n3iwfcfg.test.yaml tngfcfg.test.yaml]")
+	assert.FileExists(t, filepath.Join(out, "upfcfg.test.yaml"))
+	assert.NoFileExists(t, filepath.Join(out, "upfcfg.yaml"), "default configs are not written")
+
+	code, _, stderr = runCLI("-i", allInput(t, ""), "--overlay", "../../global-config.test.yaml", "-o", out)
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr, "--overlay requires --suffix")
 }

@@ -5,12 +5,12 @@ import (
 	"github.com/free5gc/config/cfg-generator/global"
 )
 
-// CHFAdapter applies global fields to chfcfg.yaml (docs/global-mapping.md §1).
+// CHFAdapter applies global fields to chfcfg.yaml.
 //
-//   - nrf, sbiScheme, mongodb, logger, timeouts: see applyCommon
+//   - nrf, nrfCertPem, sbiScheme, mongodb, logger, timeouts: see applyCommon
 //
 // The cgf block pairs with webui billingServer, but their port fields are
-// swapped in meaning (docs/nf-config-inventory.md §4); it is not touched.
+// swapped in meaning; it is not touched.
 type CHFAdapter struct{}
 
 var _ Adapter[chffactory.Config] = CHFAdapter{}
@@ -32,6 +32,7 @@ func (CHFAdapter) Apply(g *global.Global, cfg *chffactory.Config, r *Recorder) e
 		ReadIdleTimeout: &c.ReadIdleTimeout,
 		PingTimeout:     &c.PingTimeout,
 		NrfUri:          &c.NrfUri,
+		NrfCertPem:      &c.NrfCertPem,
 		MongoPath:       "mongodb",
 	}
 	if c.Sbi != nil {

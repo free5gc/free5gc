@@ -13,12 +13,20 @@ import (
 func ReadStrict(path string, envelope any) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err == nil {
-		err = yaml.UnmarshalStrict(data, envelope)
+		err = DecodeStrict(data, path, envelope)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+		return nil, err
 	}
 	return data, nil
+}
+
+// DecodeStrict checks data, named name in errors, against the typed envelope.
+func DecodeStrict(data []byte, name string, envelope any) error {
+	if err := yaml.UnmarshalStrict(data, envelope); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	return nil
 }
 
 // Decode uses the same lenient yaml.v2 semantics as the NF loaders.

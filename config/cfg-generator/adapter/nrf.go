@@ -8,7 +8,7 @@ import (
 	nrffactory "github.com/free5gc/nrf/pkg/factory"
 )
 
-// NRFAdapter applies global fields to nrfcfg.yaml (docs/global-mapping.md §1).
+// NRFAdapter applies global fields to nrfcfg.yaml.
 //
 //   - plmn:     DefaultPlmnId. NFs that register without a PlmnList (AUSF,
 //     UDM, UDR, PCF, CHF, NEF, SCP) get this PLMN at the NRF.

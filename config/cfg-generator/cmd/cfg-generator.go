@@ -77,6 +77,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	root.Flags().StringVarP(&opts.InputPath, "input", "i", "", "integrated input YAML (required)")
 	root.Flags().StringVarP(&opts.OutDir, "output", "o", "./config", "output directory")
 	root.Flags().BoolVar(&opts.DryRun, "dry-run", false, "validate and report changes without writing files")
+	root.Flags().StringVar(&opts.OverlayPath, "overlay", "",
+		"overlay YAML merged into the input; only the NFs it names are generated (requires --suffix)")
+	root.Flags().StringVar(&opts.Suffix, "suffix", "", `output name suffix, e.g. ".test" writes upfcfg.test.yaml`)
 	root.Flags().BoolVar(&opts.Strict, "strict", false,
 		"fail with exit code 6, writing nothing, if a global value cannot be applied to an NF")
 	_ = root.MarkFlagRequired("input")

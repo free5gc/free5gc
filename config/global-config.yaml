@@ -103,7 +103,7 @@ nrf:
       port: 8000
       cert:
         verify: false
-        pem: cert/nrf.pem
+        pem: cert/nrf.pem # every NF that verifies the NRF gets this path as nrfCertPem
         key: cert/nrf.key
       rootcert:
         pem: cert/root.pem
@@ -178,7 +178,6 @@ amf:
     supportDnnList:
       - internet
     nrfUri: http://127.0.0.10:8000
-    nrfCertPem: cert/nrf.pem
 
     security:
       integrityOrder:
@@ -368,7 +367,6 @@ smf:
       maxRetryTimes: 3
 
     nrfUri: http://127.0.0.10:8000
-    nrfCertPem: cert/nrf.pem
     urrPeriod: 30
     urrThreshold: 500000
     requestedUnit: 1000
@@ -401,7 +399,6 @@ udr:
       name: free5gc
       url: mongodb://localhost:27017
     nrfUri: http://127.0.0.10:8000
-    nrfCertPem: cert/nrf.pem
 
   logger:
     enable: true
@@ -430,7 +427,6 @@ pcf:
     timeFormat: 2019-01-02 15:04:05
     defaultBdtRefId: BdtPolicyId-
     nrfUri: http://127.0.0.10:8000
-    nrfCertPem: cert/nrf.pem
     bsf:
       enable: true
     serviceList:
@@ -478,7 +474,6 @@ udm:
         pem: cert/udm.pem
         key: cert/udm.key
     nrfUri: http://127.0.0.10:8000
-    nrfCertPem: cert/nrf.pem
 
     SuciProfile:
       - ProtectionScheme: 1
@@ -517,7 +512,6 @@ nssf:
       - nnssf-nsselection
       - nnssf-nssaiavailability
     nrfUri: http://127.0.0.10:8000
-    nrfCertPem: cert/nrf.pem
     supportedPlmnList:
       - mcc: 208
         mnc: 93
@@ -858,7 +852,6 @@ ausf:
     serviceNameList:
       - nausf-auth
     nrfUri: http://127.0.0.10:8000
-    nrfCertPem: cert/nrf.pem
     plmnSupportList:
       - mcc: 208
         mnc: 93
@@ -892,7 +885,6 @@ chf:
         pem: cert/chf.pem
         key: cert/chf.key
     nrfUri: http://127.0.0.10:8000
-    nrfCertPem: cert/nrf.pem
     serviceNameList:
       - nchf-convergedcharging
     mongodb:
@@ -952,7 +944,6 @@ nef:
         pem: cert/nef.pem
         key: cert/nef.key
     nrfUri: http://127.0.0.10:8000
-    nrfCertPem: cert/nrf.pem
     serviceList:
       - serviceName: nnef-pfdmanagement
       - serviceName: nnef-oam
@@ -983,22 +974,12 @@ scp:
         pem: cert/scp.pem
         key: cert/scp.key
     nrfUri: http://127.0.0.10:8000
-    nrfCertPem: cert/nrf.pem
     serviceList:
       - serviceName: nausf-auth
       - serviceName: nudm-ueau
       - serviceName: nudm-sdm
       - serviceName: nudr-dr
-    amfUri: http://127.0.0.18:8000
-    ausfUri: http://127.0.0.9:8000
-    chfUri: http://127.0.0.113:8000
-    nefUri: http://127.0.0.5:8000
-    nssfUri: http://127.0.0.31:8000
-    pcfUri: http://127.0.0.7:8000
-    smfUri: http://127.0.0.2:8000
-    udmUri: http://127.0.0.3:8000
-    udrUri: http://127.0.0.4:8000
-    upfUri: http://127.0.0.8:8000
+    # amfUri ... upfUri are derived from each NF block (upf: ees address); do not set them here
 
   logger:
     enable: true
@@ -1025,7 +1006,6 @@ bsf:
         pem: cert/bsf.pem
         key: cert/bsf.key
     nrfUri: http://127.0.0.10:8000
-    nrfCertPem: cert/nrf.pem
     mongodb:
       name: free5gc
       url: mongodb://127.0.0.1:27017
@@ -1138,7 +1118,6 @@ tngf:
 
     IKEBindAddress: 192.168.1.102
     RadiusBindAddress: 192.168.1.102
-    IPSecInterfaceAddress: 10.0.0.1
     IPSecTunnelAddress: 10.0.0.1
     UEIPAddressRange: 10.0.0.0/24
     XFRMInterfaceName: xfrmi
@@ -1168,7 +1147,6 @@ webui:
       name: free5gc
       url: mongodb://localhost:27017
     nrfUri: http://127.0.0.10:8000
-    nrfCertPem: cert/nrf.pem
     # browser-facing web server; not changed by global.sbiScheme
     webServer:
       scheme: http

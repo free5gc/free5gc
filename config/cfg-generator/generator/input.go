@@ -2,6 +2,7 @@ package generator
 
 import (
 	"fmt"
+	"os"
 	"sort"
 
 	amffactory "github.com/free5gc/amf/pkg/factory"
@@ -75,13 +76,36 @@ var supportedNFs = map[string]bool{
 // gin, quic-go and the MongoDB driver as transitive dependencies. The decode
 // semantics are identical (both are yaml.v2 non-strict).
 func Load(path string) (*Input, error) {
+	return LoadWithOverlay(path, "")
+}
+
+// LoadWithOverlay loads path with the overlay file merged in (see
+// applyOverlay). An empty overlay loads path alone.
+func LoadWithOverlay(path, overlay string) (*Input, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, stageErr(StageInput, fmt.Errorf("%s: %w", path, err))
+	}
+	if overlay != "" {
+		if data, err = applyOverlay(data, path, overlay); err != nil {
+			return nil, stageErr(StageInput, err)
+		}
+		path = path + " + " + overlay
+	}
+
 	var probe struct {
 		Global *global.Global         `yaml:"global"`
 		Rest   map[string]interface{} `yaml:",inline"`
 	}
-	data, err := yamlutil.ReadStrict(path, &probe)
+	if err = yamlutil.DecodeStrict(data, path, &probe); err != nil {
+		return nil, stageErr(StageInput, err)
+	}
+	unknownKeys, err := unknownNFKeys(data, path)
 	if err != nil {
 		return nil, stageErr(StageInput, err)
+	}
+	if len(unknownKeys) > 0 {
+		return nil, stageErr(StageInput, unknownKeys...)
 	}
 
 	var unknown []error
@@ -121,7 +145,7 @@ func (in *Input) Units() []*adapter.Unit {
 		adapter.Bind[ausffactory.Config](adapter.AUSFAdapter{}, in.AUSF),
 		adapter.Bind[chffactory.Config](adapter.CHFAdapter{}, in.CHF),
 		adapter.Bind[neffactory.Config](adapter.NEFAdapter{}, in.NEF),
-		adapter.Bind[scpfactory.Config](adapter.SCPAdapter{}, in.SCP),
+		adapter.Bind[scpfactory.Config](adapter.SCPAdapter{Anchor: in.scpAnchor()}, in.SCP),
 		adapter.Bind[bsffactory.Config](adapter.BSFAdapter{}, in.BSF),
 		adapter.Bind[n3iwffactory.Config](adapter.N3IWFAdapter{}, in.N3IWF),
 		adapter.Bind[tngffactory.Config](adapter.TNGFAdapter{}, in.TNGF),
@@ -132,4 +156,28 @@ func (in *Input) Units() []*adapter.Unit {
 		}
 	}
 	return units
+}
+
+// deriveNrfCertPem sets Global.NrfCertPem to the nrf block's
+// configuration.sbi.cert.pem, the certificate the other NFs verify the NRF
+// with. Without an nrf block or a cert path, every NF keeps its own value.
+func (in *Input) deriveNrfCertPem() {
+	if in.NRF == nil || in.NRF.Configuration == nil || in.NRF.Configuration.Sbi == nil ||
+		in.NRF.Configuration.Sbi.Cert == nil || in.NRF.Configuration.Sbi.Cert.Pem == "" {
+		return
+	}
+	if in.Global == nil {
+		in.Global = &global.Global{}
+	}
+	pem := in.NRF.Configuration.Sbi.Cert.Pem
+	in.Global.NrfCertPem = &pem
+}
+
+// scpAnchor copies the NF addresses SCP's URIs are derived from, before any
+// adapter changes them.
+func (in *Input) scpAnchor() *adapter.SCPAnchor {
+	return adapter.NewSCPAnchor(adapter.SCPSources{
+		AMF: in.AMF, AUSF: in.AUSF, CHF: in.CHF, NEF: in.NEF, NSSF: in.NSSF,
+		PCF: in.PCF, SMF: in.SMF, UDM: in.UDM, UDR: in.UDR, UPF: in.UPF,
+	})
 }

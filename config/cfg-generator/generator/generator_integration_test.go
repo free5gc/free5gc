@@ -3,6 +3,7 @@ package generator_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,10 +29,10 @@ func run(t *testing.T, input, out string) (*generator.Result, error) {
 	})
 }
 
-// TestEndToEndOutputIsAcceptedByNFs is the core IT: generated files must be
+// TestIntegrationOutputIsAcceptedByNFs is the core IT: generated files must be
 // readable and valid for the real NF loaders (factory.ReadConfig runs the
 // NF's own Validate), carry the global PLMN, and keep every other value.
-func TestEndToEndOutputIsAcceptedByNFs(t *testing.T) {
+func TestIntegrationOutputIsAcceptedByNFs(t *testing.T) {
 	input := writeInput(t, globalPlmn46601)
 	out := t.TempDir()
 
@@ -62,7 +63,7 @@ func TestEndToEndOutputIsAcceptedByNFs(t *testing.T) {
 
 	// ReadConfig runs the NF's Validate, which fills an empty nfInstanceId
 	// with a random UUID at load time. That is NF runtime behaviour, not file
-	// content (TestEndToEndDoesNotFreezeNfInstanceId checks the file).
+	// content (TestIntegrationDoesNotFreezeNfInstanceId checks the file).
 	amfOut.Configuration.NfInstanceId = orig.AMF.Configuration.NfInstanceId
 	smfOut.Configuration.NfInstanceId = orig.SMF.Configuration.NfInstanceId
 
@@ -108,11 +109,11 @@ func clearSMFPlmn(c *smffactory.Config) {
 	}
 }
 
-// TestEndToEndDoesNotFreezeNfInstanceId guards against NF Validate side
+// TestIntegrationDoesNotFreezeNfInstanceId guards against NF Validate side
 // effects: AMF/SMF fill an empty nfInstanceId with a random UUID. The sample
 // configs leave it empty so each NF start generates its own; the generated
 // file must keep it empty.
-func TestEndToEndDoesNotFreezeNfInstanceId(t *testing.T) {
+func TestIntegrationDoesNotFreezeNfInstanceId(t *testing.T) {
 	out := t.TempDir()
 	_, err := run(t, writeInput(t, globalPlmn46601), out)
 	require.NoError(t, err)
@@ -122,7 +123,7 @@ func TestEndToEndDoesNotFreezeNfInstanceId(t *testing.T) {
 	}
 }
 
-func TestEndToEndWithoutGlobalOnlyNormalizes(t *testing.T) {
+func TestIntegrationWithoutGlobalOnlyNormalizes(t *testing.T) {
 	out := t.TempDir()
 	res, err := run(t, writeInput(t, ""), out)
 	require.NoError(t, err)
@@ -133,7 +134,7 @@ func TestEndToEndWithoutGlobalOnlyNormalizes(t *testing.T) {
 	assert.Equal(t, "208", amfOut.Configuration.PlmnSupportList[0].PlmnId.Mcc)
 }
 
-func TestEndToEndIsIdempotent(t *testing.T) {
+func TestIntegrationIsIdempotent(t *testing.T) {
 	input := writeInput(t, globalPlmn46601)
 	out := t.TempDir()
 
@@ -146,7 +147,7 @@ func TestEndToEndIsIdempotent(t *testing.T) {
 	assert.Equal(t, first, snapshot(t, out), "second run: same content, no backups")
 }
 
-func TestEndToEndMigratesHandWrittenConfigs(t *testing.T) {
+func TestIntegrationMigratesHandWrittenConfigs(t *testing.T) {
 	out := t.TempDir()
 	// Default NF configs are generated and untracked, so the test supplies its
 	// own hand-written file instead of reading config/amfcfg.yaml.
@@ -162,7 +163,7 @@ func TestEndToEndMigratesHandWrittenConfigs(t *testing.T) {
 	assert.NotContains(t, files, "smfcfg-20261122T153000.bak.yaml", "no smfcfg existed, nothing to back up")
 }
 
-func TestEndToEndDryRunWritesNothing(t *testing.T) {
+func TestIntegrationDryRunWritesNothing(t *testing.T) {
 	out := t.TempDir()
 	res, err := generator.Run(generator.Options{
 		InputPath: writeInput(t, globalPlmn46601),
@@ -175,9 +176,9 @@ func TestEndToEndDryRunWritesNothing(t *testing.T) {
 	assert.Empty(t, snapshot(t, out))
 }
 
-// TestEndToEndFailuresLeaveOutputUntouched covers exit codes 1-4: each must
+// TestIntegrationFailuresLeaveOutputUntouched covers exit codes 1-4: each must
 // report the right stage and must not modify the output directory.
-func TestEndToEndFailuresLeaveOutputUntouched(t *testing.T) {
+func TestIntegrationFailuresLeaveOutputUntouched(t *testing.T) {
 	nfBlocks := testfixture.NFBlocks(t, "amf", "smf")
 
 	cases := []struct {
@@ -239,7 +240,7 @@ func TestEndToEndFailuresLeaveOutputUntouched(t *testing.T) {
 	}
 }
 
-func TestEndToEndPublishFailureExitCode(t *testing.T) {
+func TestIntegrationPublishFailureExitCode(t *testing.T) {
 	outFile := writeFile(t, "config", "not a dir")
 	_, err := run(t, writeInput(t, globalPlmn46601), outFile)
 	require.Error(t, err)
@@ -247,9 +248,9 @@ func TestEndToEndPublishFailureExitCode(t *testing.T) {
 	assert.Contains(t, err.Error(), "[publish]")
 }
 
-// TestEndToEndStrict covers exit code 6: with Strict, a not-applied global
+// TestIntegrationStrict covers exit code 6: with Strict, a not-applied global
 // value fails the run before publish, and the result still lists it.
-func TestEndToEndStrict(t *testing.T) {
+func TestIntegrationStrict(t *testing.T) {
 	const (
 		sliceNotApplied = `global:
   snssaiList:
@@ -320,4 +321,32 @@ func indexOf(s, sub string) int {
 		}
 	}
 	return -1
+}
+
+// TestIntegrationUnknownNFKeyStops covers a typo inside an NF block: the NF
+// would ignore it, so the generator stops before writing anything.
+func TestIntegrationUnknownNFKeyStops(t *testing.T) {
+	out := t.TempDir()
+	input := writeAllInput(t, "")
+	data, err := os.ReadFile(input)
+	require.NoError(t, err)
+	typo := strings.Replace(string(data), "    ngapIpList:", "    ngapIPList:", 1)
+	require.NotEqual(t, string(data), typo)
+	_, err = run(t, writeFile(t, "typo.yaml", typo), out)
+	require.Error(t, err)
+	assert.Equal(t, 1, generator.ExitCode(err))
+	assert.Contains(t, err.Error(), "unknown key amf.configuration.ngapIPList")
+	assert.Empty(t, snapshot(t, out))
+}
+
+// TestIntegrationTimeoutWithoutUnitStops covers "idle: 60", which YAML decodes
+// as 60ns: global validation rejects it before anything is written.
+func TestIntegrationTimeoutWithoutUnitStops(t *testing.T) {
+	out := t.TempDir()
+	_, err := run(t, writeInput(t, "global:\n  timeouts: {idle: 60}"), out)
+	require.Error(t, err)
+	assert.Equal(t, 2, generator.ExitCode(err))
+	assert.Contains(t, err.Error(), "timeouts.idle")
+	assert.Contains(t, err.Error(), "write a unit")
+	assert.Empty(t, snapshot(t, out))
 }

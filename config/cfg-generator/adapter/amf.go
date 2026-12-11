@@ -10,7 +10,7 @@ import (
 	"github.com/free5gc/config/cfg-generator/global"
 )
 
-// AMFAdapter applies global fields to amfcfg.yaml (docs/global-mapping.md §1).
+// AMFAdapter applies global fields to amfcfg.yaml.
 //
 //   - plmn:       servedGuamiList[*].plmnId (nid kept), supportTaiList[*].plmnId,
 //     plmnSupportList[*].plmnId
@@ -18,7 +18,7 @@ import (
 //   - snssaiList: plmnSupportList[*].snssaiList[*]                (value mapping)
 //   - dnnList:    supportDnnList[*]                               (value mapping);
 //     supportLadnList[*].dnn follows the same mapping
-//   - nrf, sbiScheme, logger, timeouts: see applyCommon
+//   - nrf, nrfCertPem, sbiScheme, logger, timeouts: see applyCommon
 type AMFAdapter struct{}
 
 var _ Adapter[amffactory.Config] = AMFAdapter{}
@@ -74,6 +74,7 @@ func (a AMFAdapter) Apply(g *global.Global, cfg *amffactory.Config, r *Recorder)
 		ReadIdleTimeout: &c.ReadIdleTimeout,
 		PingTimeout:     &c.PingTimeout,
 		NrfUri:          &c.NrfUri,
+		NrfCertPem:      &c.NrfCertPem,
 	}
 	if c.Sbi != nil {
 		f.SbiScheme = &c.Sbi.Scheme

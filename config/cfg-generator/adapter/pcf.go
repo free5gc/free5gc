@@ -8,10 +8,10 @@ import (
 	pcffactory "github.com/free5gc/pcf/pkg/factory"
 )
 
-// PCFAdapter applies global fields to pcfcfg.yaml (docs/global-mapping.md §1).
+// PCFAdapter applies global fields to pcfcfg.yaml.
 //
 //   - dnnList: configuration.dnnList controls NRF registration capabilities.
-//   - nrf, sbiScheme, mongodb, logger, timeouts: see applyCommon
+//   - nrf, nrfCertPem, sbiScheme, mongodb, logger, timeouts: see applyCommon
 type PCFAdapter struct{}
 
 var _ Adapter[pcffactory.Config] = PCFAdapter{}
@@ -39,6 +39,7 @@ func (PCFAdapter) Apply(g *global.Global, cfg *pcffactory.Config, r *Recorder) e
 		ReadIdleTimeout: &c.ReadIdleTimeout,
 		PingTimeout:     &c.PingTimeout,
 		NrfUri:          &c.NrfUri,
+		NrfCertPem:      &c.NrfCertPem,
 		MongoPath:       "mongodb",
 	}
 	if c.Sbi != nil {

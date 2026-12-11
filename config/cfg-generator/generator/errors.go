@@ -6,7 +6,7 @@ import (
 )
 
 // Stage identifies the pipeline stage that failed. Each stage maps to a
-// distinct process exit code (docs/adapter-data-model.md §8).
+// distinct process exit code.
 type Stage int
 
 const (

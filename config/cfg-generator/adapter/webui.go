@@ -10,7 +10,7 @@ import (
 
 // WebUIAdapter applies global fields to webuicfg.yaml (webconsole).
 //
-//   - nrf, mongodb, logger: see applyCommon
+//   - nrf, nrfCertPem, mongodb, logger: see applyCommon
 //
 // sbiScheme is not applied: webServer.scheme is the browser-facing server,
 // not an SBI. WebUI has no PLMN, slice, DNN or SBI timeout settings.
@@ -30,7 +30,7 @@ func (WebUIAdapter) Apply(g *global.Global, cfg *webuifactory.Config, r *Recorde
 		return errMissingConfiguration
 	}
 
-	f := commonFields{NrfUri: &c.NrfUri, MongoPath: "mongodb"}
+	f := commonFields{NrfUri: &c.NrfUri, NrfCertPem: &c.NrfCertPem, MongoPath: "mongodb"}
 	if c.Mongodb == nil && g.MongoDB != nil {
 		c.Mongodb = &webuifactory.Mongodb{}
 	}

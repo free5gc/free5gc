@@ -12,7 +12,7 @@ import (
 	tngffactory "github.com/free5gc/tngf/pkg/factory"
 )
 
-// TNGFAdapter applies global fields to tngfcfg.yaml (docs/global-mapping.md §1).
+// TNGFAdapter applies global fields to tngfcfg.yaml.
 // TNGF uses capitalised YAML keys.
 //
 //   - plmn: TNGFInformation.GlobalTNGFID.plmnId,
@@ -130,8 +130,7 @@ func (TNGFAdapter) Apply(g *global.Global, cfg *tngffactory.Config, r *Recorder)
 }
 
 // Validate runs TNGF's own Validate and checks the version, because TNGF's
-// CheckConfigVersion has no caller in the TNGF repository
-// (docs/nf-config-defaults.md).
+// CheckConfigVersion has no caller in the TNGF repository.
 func (TNGFAdapter) Validate(cfg *tngffactory.Config) error {
 	var errs []error
 	if _, err := cfg.Validate(); err != nil {

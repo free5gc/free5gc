@@ -5,9 +5,9 @@ import (
 	udrfactory "github.com/free5gc/udr/pkg/factory"
 )
 
-// UDRAdapter applies global fields to udrcfg.yaml (docs/global-mapping.md §1).
+// UDRAdapter applies global fields to udrcfg.yaml.
 //
-//   - nrf, sbiScheme, mongodb, logger, timeouts: see applyCommon
+//   - nrf, nrfCertPem, sbiScheme, mongodb, logger, timeouts: see applyCommon
 type UDRAdapter struct{}
 
 var _ Adapter[udrfactory.Config] = UDRAdapter{}
@@ -29,6 +29,7 @@ func (UDRAdapter) Apply(g *global.Global, cfg *udrfactory.Config, r *Recorder) e
 		ReadIdleTimeout: &c.ReadIdleTimeout,
 		PingTimeout:     &c.PingTimeout,
 		NrfUri:          &c.NrfUri,
+		NrfCertPem:      &c.NrfCertPem,
 		MongoPath:       "mongodb",
 	}
 	if c.Sbi != nil {

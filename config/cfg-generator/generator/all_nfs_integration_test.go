@@ -3,6 +3,7 @@ package generator_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -49,15 +50,15 @@ var allFiles = []string{
 const fullGlobalAll = `global:
   plmn: {mcc: 001, mnc: 01}
   tac: 00ABCD
-  snssaiList: # not used by the sample NSSF's demo slices, see TestSliceOverrideReachesNSSF
+  snssaiList: # not used by the sample NSSF's demo slices, see TestIntegrationSliceOverrideReachesNSSF
     - {sst: 1, sd: 0000AA}
     - {sst: 2, sd: 0000BB}
   dnnList: [ims]
   nrf: {scheme: https, host: 127.0.0.10, port: 8000}
   sbiScheme: https
   mongodb: {name: free5gc2, url: "mongodb://db.local:27017"}
-  logger: {level: debug}
-  timeouts: {idle: 30s}`
+  logger: {enable: false, level: debug, reportCaller: true}
+  timeouts: {idle: 30s, readIdle: 45s, ping: 20s}`
 
 func writeAllInput(t *testing.T, globalYAML string) string {
 	t.Helper()
@@ -175,27 +176,51 @@ func compareAll(t *testing.T, want *generator.Input, got outputs) {
 	sameConfig(t, "webui", want.WebUI, got.WebUI)
 }
 
-func TestAllNFsWithoutGlobal(t *testing.T) {
+func TestIntegrationAllNFsWithoutGlobal(t *testing.T) {
 	out := t.TempDir()
 	res, err := run(t, writeAllInput(t, ""), out)
 	require.NoError(t, err)
 
 	assert.Equal(t, allFiles, res.Files)
-	assert.Empty(t, res.Changes)
+	// Without a global block only the derived values change: nrfCertPem from
+	// the NRF block (the sample NF blocks omit it) and SCP's URIs.
+	var changed []string
+	for _, c := range res.Changes {
+		changed = append(changed, string(c.NF)+":"+c.Path)
+	}
+	assert.Equal(t, []string{
+		"amf:nrfCertPem", "smf:nrfCertPem", "udr:nrfCertPem", "pcf:nrfCertPem", "udm:nrfCertPem",
+		"nssf:nrfCertPem", "ausf:nrfCertPem", "chf:nrfCertPem", "nef:nrfCertPem",
+		"scp:amfUri", "scp:ausfUri", "scp:chfUri", "scp:nefUri", "scp:nssfUri",
+		"scp:pcfUri", "scp:smfUri", "scp:udmUri", "scp:udrUri", "scp:upfUri", "scp:nrfCertPem",
+		"webui:nrfCertPem",
+	}, changed)
 	assert.Empty(t, res.NotApplied)
 
 	requireAcceptedByNFs(t, out)
 
 	orig, err := generator.Load(writeAllInput(t, ""))
 	require.NoError(t, err)
+	sc := orig.SCP.Configuration
+	sc.AmfUri, sc.AusfUri, sc.ChfUri = "http://127.0.0.18:8000", "http://127.0.0.9:8000", "http://127.0.0.113:8000"
+	sc.NefUri, sc.NssfUri, sc.PcfUri = "http://127.0.0.5:8000", "http://127.0.0.31:8000", "http://127.0.0.7:8000"
+	sc.SmfUri, sc.UdmUri, sc.UdrUri = "http://127.0.0.2:8000", "http://127.0.0.3:8000", "http://127.0.0.4:8000"
+	sc.UpfUri = "http://127.0.0.8:8088"
+	pem := "cert/nrf.pem"
+	orig.AMF.Configuration.NrfCertPem, orig.SMF.Configuration.NrfCertPem = pem, pem
+	orig.UDR.Configuration.NrfCertPem, orig.PCF.Configuration.NrfCertPem = pem, pem
+	orig.UDM.Configuration.NrfCertPem, orig.NSSF.Configuration.NrfCertPem = pem, pem
+	orig.AUSF.Configuration.NrfCertPem, orig.CHF.Configuration.NrfCertPem = pem, pem
+	orig.NEF.Configuration.NrfCertPem, sc.NrfCertPem = pem, pem
+	orig.WebUI.Configuration.NrfCertPem = pem
 	compareAll(t, orig, decodeAll(t, out))
 }
 
-// TestAllNFsFullGlobal applies every global field to every NF and compares
+// TestIntegrationAllNFsFullGlobal applies every global field to every NF and compares
 // the output with an expectation built by hand from the input. The
-// expectation independently encodes docs/global-mapping.md; it does not
-// reuse adapter code.
-func TestAllNFsFullGlobal(t *testing.T) {
+// expectation independently encodes the mapping in each adapter's doc
+// comment; it does not reuse adapter code.
+func TestIntegrationAllNFsFullGlobal(t *testing.T) {
 	out := t.TempDir()
 	res, err := run(t, writeAllInput(t, fullGlobalAll), out)
 	require.NoError(t, err)
@@ -208,15 +233,16 @@ func TestAllNFsFullGlobal(t *testing.T) {
 
 	plmn := models.PlmnId{Mcc: "001", Mnc: "01"}
 	s1, s2 := models.Snssai{Sst: 1, Sd: "0000AA"}, models.Snssai{Sst: 2, Sd: "0000BB"}
-	idle := 30 * time.Second
+	idle, readIdle, ping := 30*time.Second, 45*time.Second, 20*time.Second
 	nrfURI := "https://127.0.0.10:8000"
+	certPem := "cert/nrf.pem" // derived from the sample NRF block's sbi.cert.pem
 	mongoName, mongoURL := "free5gc2", "mongodb://db.local:27017"
 
 	// UPF: dnnList names; logger.
 	for i := range w.UPF.DnnList {
 		w.UPF.DnnList[i].Dnn = "ims"
 	}
-	w.UPF.Logger.Level = "debug"
+	w.UPF.Logger.Level, w.UPF.Logger.Enable, w.UPF.Logger.ReportCaller = "debug", false, true
 
 	// NRF: DefaultPlmnId, MongoDB fields, scheme, logger, idle. No nrfUri.
 	n := w.NRF.Configuration
@@ -224,7 +250,8 @@ func TestAllNFsFullGlobal(t *testing.T) {
 	n.MongoDB.Name, n.MongoDB.Url = mongoName, mongoURL
 	n.Sbi.Scheme = "https"
 	n.IdleTimeout = &idle
-	w.NRF.Logger.Level = "debug"
+	n.ReadIdleTimeout, n.PingTimeout = &readIdle, &ping
+	w.NRF.Logger.Level, w.NRF.Logger.Enable, w.NRF.Logger.ReportCaller = "debug", false, true
 
 	// AMF.
 	a := w.AMF.Configuration
@@ -235,7 +262,9 @@ func TestAllNFsFullGlobal(t *testing.T) {
 	a.PlmnSupportList[0].SNssaiList = []models.Snssai{s1, s2}
 	a.SupportDnnList = []string{"ims"}
 	a.NrfUri, a.Sbi.Scheme, a.IdleTimeout = nrfURI, "https", &idle
-	w.AMF.Logger.Level = "debug"
+	a.NrfCertPem = certPem
+	a.ReadIdleTimeout, a.PingTimeout = &readIdle, &ping
+	w.AMF.Logger.Level, w.AMF.Logger.Enable, w.AMF.Logger.ReportCaller = "debug", false, true
 
 	// SMF.
 	s := w.SMF.Configuration
@@ -251,49 +280,72 @@ func TestAllNFsFullGlobal(t *testing.T) {
 	}
 	upf.InterfaceUpfInfoList[0].NetworkInstances = []string{"ims"}
 	s.NrfUri, s.Sbi.Scheme, s.IdleTimeout = nrfURI, "https", &idle
-	w.SMF.Logger.Level = "debug"
+	s.NrfCertPem = certPem
+	s.ReadIdleTimeout, s.PingTimeout = &readIdle, &ping
+	w.SMF.Logger.Level, w.SMF.Logger.Enable, w.SMF.Logger.ReportCaller = "debug", false, true
 
 	// UDR, PCF, CHF, BSF: nrfUri, scheme, mongodb, logger, idle.
 	u := w.UDR.Configuration
 	u.NrfUri, u.Sbi.Scheme, u.IdleTimeout = nrfURI, "https", &idle
+	u.NrfCertPem = certPem
+	u.ReadIdleTimeout, u.PingTimeout = &readIdle, &ping
 	u.Mongodb.Name, u.Mongodb.Url = mongoName, mongoURL
-	w.UDR.Logger.Level = "debug"
+	w.UDR.Logger.Level, w.UDR.Logger.Enable, w.UDR.Logger.ReportCaller = "debug", false, true
 
 	pc := w.PCF.Configuration
 	pc.DnnList = []string{"ims"}
 	pc.NrfUri, pc.Sbi.Scheme, pc.IdleTimeout = nrfURI, "https", &idle
+	pc.NrfCertPem = certPem
+	pc.ReadIdleTimeout, pc.PingTimeout = &readIdle, &ping
 	pc.Mongodb.Name, pc.Mongodb.Url = mongoName, mongoURL
-	w.PCF.Logger.Level = "debug"
+	w.PCF.Logger.Level, w.PCF.Logger.Enable, w.PCF.Logger.ReportCaller = "debug", false, true
 
 	ch := w.CHF.Configuration
 	ch.NrfUri, ch.Sbi.Scheme, ch.IdleTimeout = nrfURI, "https", &idle
+	ch.NrfCertPem = certPem
+	ch.ReadIdleTimeout, ch.PingTimeout = &readIdle, &ping
 	ch.Mongodb.Name, ch.Mongodb.Url = mongoName, mongoURL
-	w.CHF.Logger.Level = "debug"
+	w.CHF.Logger.Level, w.CHF.Logger.Enable, w.CHF.Logger.ReportCaller = "debug", false, true
 
 	b := w.BSF.Configuration
 	b.PlmnList = []models.PlmnId{plmn}
 	b.NrfUri, b.Sbi.Scheme, b.IdleTimeout = nrfURI, "https", &idle
+	b.ReadIdleTimeout, b.PingTimeout = &readIdle, &ping
 	b.MongoDB.Name, b.MongoDB.Url = mongoName, mongoURL
-	w.BSF.Logger.Level = "debug"
+	w.BSF.Logger.Level, w.BSF.Logger.Enable, w.BSF.Logger.ReportCaller = "debug", false, true
 
 	// UDM, NEF, SCP: nrfUri, scheme, logger, idle.
 	ud := w.UDM.Configuration
 	ud.NrfUri, ud.Sbi.Scheme, ud.IdleTimeout = nrfURI, "https", &idle
-	w.UDM.Logger.Level = "debug"
+	ud.NrfCertPem = certPem
+	ud.ReadIdleTimeout, ud.PingTimeout = &readIdle, &ping
+	w.UDM.Logger.Level, w.UDM.Logger.Enable, w.UDM.Logger.ReportCaller = "debug", false, true
 
 	ne := w.NEF.Configuration
 	ne.NrfUri, ne.Sbi.Scheme, ne.IdleTimeout = nrfURI, "https", &idle
-	w.NEF.Logger.Level = "debug"
+	ne.NrfCertPem = certPem
+	ne.ReadIdleTimeout, ne.PingTimeout = &readIdle, &ping
+	w.NEF.Logger.Level, w.NEF.Logger.Enable, w.NEF.Logger.ReportCaller = "debug", false, true
 
 	sc := w.SCP.Configuration
 	sc.NrfUri, sc.Sbi.Scheme, sc.IdleTimeout = nrfURI, "https", &idle
-	w.SCP.Logger.Level = "debug"
+	sc.NrfCertPem = certPem
+	// SCP URIs are derived from each NF's SBI address under sbiScheme=https;
+	// UPF has no SBI and uses its EES address.
+	sc.AmfUri, sc.AusfUri, sc.ChfUri = "https://127.0.0.18:8000", "https://127.0.0.9:8000", "https://127.0.0.113:8000"
+	sc.NefUri, sc.NssfUri, sc.PcfUri = "https://127.0.0.5:8000", "https://127.0.0.31:8000", "https://127.0.0.7:8000"
+	sc.SmfUri, sc.UdmUri, sc.UdrUri = "https://127.0.0.2:8000", "https://127.0.0.3:8000", "https://127.0.0.4:8000"
+	sc.UpfUri = "http://127.0.0.8:8088"
+	sc.ReadIdleTimeout, sc.PingTimeout = &readIdle, &ping
+	w.SCP.Logger.Level, w.SCP.Logger.Enable, w.SCP.Logger.ReportCaller = "debug", false, true
 
 	// AUSF: only the first PLMN; the second (123/45) is kept.
 	au := w.AUSF.Configuration
 	au.PlmnSupportList[0] = plmn
 	au.NrfUri, au.Sbi.Scheme, au.IdleTimeout = nrfURI, "https", &idle
-	w.AUSF.Logger.Level = "debug"
+	au.NrfCertPem = certPem
+	au.ReadIdleTimeout, au.PingTimeout = &readIdle, &ping
+	w.AUSF.Logger.Level, w.AUSF.Logger.Enable, w.AUSF.Logger.ReportCaller = "debug", false, true
 
 	// NSSF: home PLMN lists; NRF URI prefixes; AMF's sample slices
 	// (010203, 112233) wherever they appear. The sample uses them only in the
@@ -337,7 +389,9 @@ func TestAllNFsFullGlobal(t *testing.T) {
 		}
 	}
 	ns.NrfUri, ns.Sbi.Scheme, ns.IdleTimeout = nrfURI, models.UriScheme("https"), &idle
-	w.NSSF.Logger.Level = "debug"
+	ns.NrfCertPem = certPem
+	ns.ReadIdleTimeout, ns.PingTimeout = &readIdle, &ping
+	w.NSSF.Logger.Level, w.NSSF.Logger.Enable, w.NSSF.Logger.ReportCaller = "debug", false, true
 
 	// N3IWF: PLMN, TAC, S-NSSAI (SST as int), logger, idle.
 	ni := w.N3IWF.Configuration
@@ -353,7 +407,7 @@ func TestAllNFsFullGlobal(t *testing.T) {
 		}
 	}
 	ni.IdleTimeout = &idle
-	w.N3IWF.Logger.Level = "debug"
+	w.N3IWF.Logger.Level, w.N3IWF.Logger.Enable, w.N3IWF.Logger.ReportCaller = "debug", false, true
 
 	// TNGF: same, SST as one hex digit.
 	tg := w.TNGF.Configuration
@@ -369,13 +423,14 @@ func TestAllNFsFullGlobal(t *testing.T) {
 		}
 	}
 	tg.IdleTimeout = &idle
-	w.TNGF.Logger.Level = "debug"
+	w.TNGF.Logger.Level, w.TNGF.Logger.Enable, w.TNGF.Logger.ReportCaller = "debug", false, true
 
 	// WebUI: nrfUri, mongodb, logger; webServer.scheme is not an SBI.
 	wu := w.WebUI.Configuration
 	wu.NrfUri = nrfURI
+	wu.NrfCertPem = certPem
 	wu.Mongodb.Name, wu.Mongodb.Url = mongoName, mongoURL
-	w.WebUI.Logger.Level = "debug"
+	w.WebUI.Logger.Level, w.WebUI.Logger.Enable, w.WebUI.Logger.ReportCaller = "debug", false, true
 
 	compareAll(t, w, decodeAll(t, out))
 
@@ -390,7 +445,7 @@ func TestAllNFsFullGlobal(t *testing.T) {
 	assert.Contains(t, string(tngf), `sst: "2"`)
 }
 
-func TestAllNFsAdapterErrors(t *testing.T) {
+func TestIntegrationAllNFsAdapterErrors(t *testing.T) {
 	cases := []struct {
 		name    string
 		global  string
@@ -440,7 +495,7 @@ func TestAllNFsAdapterErrors(t *testing.T) {
 	}
 }
 
-func TestAllNFsMongoDBPartialOverride(t *testing.T) {
+func TestIntegrationAllNFsMongoDBPartialOverride(t *testing.T) {
 	out := t.TempDir()
 	res, err := run(t, writeAllInput(t, "global:\n  mongodb: {url: \"mongodb://db:27017\"}"), out)
 	require.NoError(t, err)
@@ -453,6 +508,9 @@ func TestAllNFsMongoDBPartialOverride(t *testing.T) {
 
 	var paths []string
 	for _, c := range res.Changes {
+		if c.NF == "scp" || c.Path == "nrfCertPem" {
+			continue // derived values, not part of this test
+		}
 		paths = append(paths, string(c.NF)+":"+c.Path)
 	}
 	// Exactly the NFs with a database: nrf, udr, pcf, chf, bsf, webui.
@@ -461,4 +519,134 @@ func TestAllNFsMongoDBPartialOverride(t *testing.T) {
 		"webui:mongodb.url",
 	}, paths)
 	assert.Equal(t, "free5gc", got.WebUI.Configuration.Mongodb.Name, "name not provided, kept")
+}
+
+// fullGlobalForeignNRF is the global block of an AMF/SMF-only input: with no
+// NRF block in the input, global.nrf may point anywhere. Values differ from
+// the sample, including leading zeros.
+const fullGlobalForeignNRF = `global:
+  plmn: {mcc: 001, mnc: 01}
+  tac: 00ABCD
+  snssaiList:
+    - {sst: 1, sd: 000001}
+    - {sst: 2, sd: 000002}
+  dnnList: [ims]
+  nrf: {scheme: https, host: 10.0.0.10, port: 29510}
+  sbiScheme: https
+  logger: {level: debug}
+  timeouts: {idle: 30s}`
+
+// TestIntegrationAMFSMFForeignNRF keeps what TestIntegrationAllNFsFullGlobal
+// (every field of every NF) does not cover: an input with only the AMF and
+// SMF blocks and a global NRF that no NRF block backs, the exact change
+// count, and the leading zeros in the file text.
+func TestIntegrationAMFSMFForeignNRF(t *testing.T) {
+	out := t.TempDir()
+	res, err := run(t, writeInput(t, fullGlobalForeignNRF), out)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"amfcfg.yaml", "smfcfg.yaml"}, res.Files)
+
+	amfOut, err := amffactory.ReadConfig(filepath.Join(out, "amfcfg.yaml"))
+	require.NoError(t, err, "AMF must accept the generated file")
+	smfOut, err := smffactory.ReadConfig(filepath.Join(out, "smfcfg.yaml"))
+	require.NoError(t, err, "SMF must accept the generated file")
+	assert.Equal(t, "https://10.0.0.10:29510", amfOut.Configuration.NrfUri)
+	assert.Equal(t, "https://10.0.0.10:29510", smfOut.Configuration.NrfUri)
+	assert.Equal(t, "https", amfOut.Configuration.Sbi.Scheme)
+	assert.EqualValues(t, "https", smfOut.Configuration.Sbi.Scheme)
+	assert.Equal(t, []string{"ims"}, amfOut.Configuration.SupportDnnList)
+
+	// AMF 15 = plmn 6 + tac 1 + snssai 3 + dnn 1 + nrf/scheme/level/idle 4.
+	// SMF 17 = plmn 2 + snssai 3+3 + dnn 2+2 + networkInstance 1 + 4.
+	assert.Len(t, res.Changes, 32)
+
+	// Leading zeros survive serialization in the file itself.
+	amfFile, err := os.ReadFile(filepath.Join(out, "amfcfg.yaml"))
+	require.NoError(t, err)
+	assert.Contains(t, string(amfFile), `mcc: "001"`)
+	assert.Contains(t, string(amfFile), `mnc: "01"`)
+	assert.Contains(t, string(amfFile), `sd: "000001"`)
+}
+
+func TestIntegrationValueMappingMismatchExitCode(t *testing.T) {
+	out := t.TempDir()
+	before := snapshot(t, out)
+
+	// The sample has 2 distinct S-NSSAIs; 3 given.
+	_, err := run(t, writeInput(t, `global:
+  snssaiList:
+    - {sst: 1, sd: "000001"}
+    - {sst: 1, sd: "000002"}
+    - {sst: 1, sd: "000003"}`), out)
+	require.Error(t, err)
+	assert.Equal(t, 3, generator.ExitCode(err))
+	// Both NFs are reported in one run.
+	assert.Contains(t, err.Error(), "[adapter] amf: global snssaiList has 3 entries")
+	assert.Contains(t, err.Error(), "[adapter] smf: global snssaiList has 3 entries")
+	assert.Equal(t, before, snapshot(t, out))
+}
+
+func TestIntegrationGlobalErrorsAllReported(t *testing.T) {
+	_, err := run(t, writeInput(t, `global:
+  tac: "1"
+  dnnList: []
+  sbiScheme: ftp
+  logger: {level: loud}`), t.TempDir())
+	require.Error(t, err)
+	assert.Equal(t, 2, generator.ExitCode(err))
+	for _, p := range []string{"global.tac", "global.dnnList", "global.sbiScheme", "global.logger.level"} {
+		assert.Contains(t, err.Error(), p)
+	}
+}
+
+// nrfCertPemFiles are the outputs whose nrfCertPem follows the NRF block.
+var nrfCertPemFiles = []string{
+	"amfcfg.yaml", "ausfcfg.yaml", "chfcfg.yaml", "nefcfg.yaml", "nssfcfg.yaml", "pcfcfg.yaml",
+	"scpcfg.yaml", "smfcfg.yaml", "udmcfg.yaml", "udrcfg.yaml", "webuicfg.yaml",
+}
+
+// nrfCertPemOf reads configuration.nrfCertPem without depending on NF types.
+func nrfCertPemOf(t *testing.T, path string) string {
+	t.Helper()
+	var v struct {
+		Configuration struct {
+			NrfCertPem string `yaml:"nrfCertPem"`
+		} `yaml:"configuration"`
+	}
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.NoError(t, yaml.Unmarshal(b, &v), path)
+	return v.Configuration.NrfCertPem
+}
+
+func TestIntegrationNrfCertPemFromNRFBlock(t *testing.T) {
+	blocks := testfixture.NFBlocks(t)
+	require.Equal(t, 1, strings.Count(blocks, "pem: cert/nrf.pem"), "the sample NRF cert appears once")
+
+	t.Run("follows the NRF cert", func(t *testing.T) {
+		out := t.TempDir()
+		input := strings.Replace(blocks, "pem: cert/nrf.pem", "pem: cert/other-nrf.pem", 1)
+		_, err := run(t, writeFile(t, "input.yaml", input), out)
+		require.NoError(t, err)
+		for _, f := range nrfCertPemFiles {
+			assert.Equal(t, "cert/other-nrf.pem", nrfCertPemOf(t, filepath.Join(out, f)), f)
+		}
+	})
+
+	t.Run("no NRF block keeps NF values", func(t *testing.T) {
+		out := t.TempDir()
+		res, err := run(t, writeFile(t, "input.yaml", testfixture.NFBlocks(t, "amf", "smf")), out)
+		require.NoError(t, err)
+		assert.Empty(t, nrfCertPemOf(t, filepath.Join(out, "amfcfg.yaml")), "the sample AMF has no nrfCertPem")
+		assert.Empty(t, nrfCertPemOf(t, filepath.Join(out, "smfcfg.yaml")))
+		for _, c := range res.Changes {
+			assert.NotEqual(t, "nrfCertPem", c.Path, "%s changed without an NRF block", c.NF)
+		}
+	})
+
+	t.Run("global nrfCertPem is rejected", func(t *testing.T) {
+		_, err := run(t, writeFile(t, "input.yaml", "global:\n  nrfCertPem: cert/nrf.pem\n"+blocks), t.TempDir())
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "nrfCertPem")
+	})
 }

@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestRegistrationSettingsReachNFLoaders(t *testing.T) {
+func TestIntegrationRegistrationSettingsReachNFLoaders(t *testing.T) {
 	out := t.TempDir()
 	res, err := generator.Run(generator.Options{
 		InputPath: writeAllInput(t, `global:
@@ -33,9 +33,9 @@ func TestRegistrationSettingsReachNFLoaders(t *testing.T) {
 	assert.Equal(t, []models.PlmnId{{Mcc: "001", Mnc: "01"}}, bsf.GetPlmnList())
 }
 
-// TestSliceOverrideReachesNSSF changes the slices and the PLMN together and
+// TestIntegrationSliceOverrideReachesNSSF changes the slices and the PLMN together and
 // checks, through the NF loaders, that AMF, SMF and NSSF agree on them.
-func TestSliceOverrideReachesNSSF(t *testing.T) {
+func TestIntegrationSliceOverrideReachesNSSF(t *testing.T) {
 	input := writeAllInput(t, `global:
   plmn: {mcc: "001", mnc: "01"}
   snssaiList:
@@ -80,9 +80,9 @@ func TestSliceOverrideReachesNSSF(t *testing.T) {
 		"the sample roaming mappings do not use the deployment's slices")
 }
 
-// TestSliceOverrideDeduplicatesNSSFSupportedList maps a slice onto a demo
+// TestIntegrationSliceOverrideDeduplicatesNSSFSupportedList maps a slice onto a demo
 // slice that NSSF already lists but that has no NSI of its own.
-func TestSliceOverrideDeduplicatesNSSFSupportedList(t *testing.T) {
+func TestIntegrationSliceOverrideDeduplicatesNSSFSupportedList(t *testing.T) {
 	input := writeAllInput(t, `global:
   snssaiList:
     - {sst: 2, sd: "000002"}
@@ -102,7 +102,7 @@ func TestSliceOverrideDeduplicatesNSSFSupportedList(t *testing.T) {
 	}, home)
 }
 
-func TestMongoCredentialsDoNotReachChangeLog(t *testing.T) {
+func TestIntegrationMongoCredentialsDoNotReachChangeLog(t *testing.T) {
 	input := writeAllInput(t, `global:
   mongodb:
     url: mongodb://audit_user:synthetic_password@127.0.0.1:27017`)

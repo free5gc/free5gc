@@ -5,11 +5,11 @@ import (
 	"github.com/free5gc/config/cfg-generator/global"
 )
 
-// AUSFAdapter applies global fields to ausfcfg.yaml (docs/global-mapping.md §1).
+// AUSFAdapter applies global fields to ausfcfg.yaml.
 //
 //   - plmn: plmnSupportList[0] only; further entries are additional PLMNs and
-//     are kept (docs/global-mapping.md §2)
-//   - nrf, sbiScheme, logger, timeouts: see applyCommon
+//     are kept
+//   - nrf, nrfCertPem, sbiScheme, logger, timeouts: see applyCommon
 type AUSFAdapter struct{}
 
 var _ Adapter[ausffactory.Config] = AUSFAdapter{}
@@ -36,6 +36,7 @@ func (AUSFAdapter) Apply(g *global.Global, cfg *ausffactory.Config, r *Recorder)
 		ReadIdleTimeout: &c.ReadIdleTimeout,
 		PingTimeout:     &c.PingTimeout,
 		NrfUri:          &c.NrfUri,
+		NrfCertPem:      &c.NrfCertPem,
 	}
 	if c.Sbi != nil {
 		f.SbiScheme = &c.Sbi.Scheme

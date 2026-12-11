@@ -9,7 +9,7 @@ import (
 	upffactory "github.com/free5gc/go-upf/pkg/factory"
 )
 
-// UPFAdapter applies global fields to upfcfg.yaml (docs/global-mapping.md §1).
+// UPFAdapter applies global fields to upfcfg.yaml.
 // UPF's config has no info/configuration wrapper; paths are top-level.
 //
 //   - dnnList: dnnList[*].dnn (value mapping). UPF itself only uses the cidr;

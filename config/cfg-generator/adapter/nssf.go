@@ -13,7 +13,7 @@ import (
 	nssffactory "github.com/free5gc/nssf/pkg/factory"
 )
 
-// NSSFAdapter applies global fields to nssfcfg.yaml (docs/global-mapping.md §1).
+// NSSFAdapter applies global fields to nssfcfg.yaml.
 //
 // NSSF mixes this deployment's data with demo, roaming and foreign-TA data, so
 // it is rewritten relative to a home anchor taken from the AMF block (the home
@@ -33,7 +33,7 @@ import (
 //   - nrf:  nrfUri; nsiList[*].nsiInformationList[*].nrfId and
 //     amfSetList[*].nrfAmfSet are rewritten only when they start with the
 //     original nrfUri (other NRFs, e.g. localhost:8084, are kept).
-//   - sbiScheme, logger, timeouts: see applyCommon
+//   - nrfCertPem, sbiScheme, logger, timeouts: see applyCommon
 //
 // Without an AMF anchor the home PLMN falls back to the single PLMN of
 // supportedPlmnList and slices are reported as not applied.
@@ -130,6 +130,7 @@ func (n NSSFAdapter) Apply(g *global.Global, cfg *nssffactory.Config, r *Recorde
 		ReadIdleTimeout: &c.ReadIdleTimeout,
 		PingTimeout:     &c.PingTimeout,
 		NrfUri:          &c.NrfUri,
+		NrfCertPem:      &c.NrfCertPem,
 	}
 	// NSSF types sbi.scheme as models.UriScheme, so it is set here rather
 	// than through commonFields.SbiScheme (*string).
@@ -379,7 +380,7 @@ func replaceURIPrefix(v, oldURI, newURI string) (string, bool) {
 
 // Validate runs NSSF's own Validate and adds the checks its model lacks:
 // sbi, nrfUri and serviceNameList carry no valid tags, so NSSF accepts them
-// missing (docs/nf-config-defaults.md).
+// missing.
 func (NSSFAdapter) Validate(cfg *nssffactory.Config) error {
 	var errs []error
 	if _, err := cfg.Validate(); err != nil {

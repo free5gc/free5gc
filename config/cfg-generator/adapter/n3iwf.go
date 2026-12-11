@@ -9,7 +9,7 @@ import (
 	n3iwffactory "github.com/free5gc/n3iwf/pkg/factory"
 )
 
-// N3IWFAdapter applies global fields to n3iwfcfg.yaml (docs/global-mapping.md §1).
+// N3IWFAdapter applies global fields to n3iwfcfg.yaml.
 //
 //   - plmn: n3iwfInformation.globalN3IWFID.plmnId,
 //     n3iwfInformation.supportedTAList[*].broadcastPlmnList[*].plmnId

@@ -12,7 +12,7 @@ import (
 	"github.com/free5gc/config/cfg-generator/global"
 )
 
-// BSFAdapter applies global fields to bsfcfg.yaml (docs/global-mapping.md §1).
+// BSFAdapter applies global fields to bsfcfg.yaml.
 //
 //   - plmn: configuration.plmnList controls NRF registration capabilities.
 //   - nrf, sbiScheme, mongodb, logger, timeouts: see applyCommon
@@ -70,7 +70,7 @@ func (BSFAdapter) Apply(g *global.Global, cfg *bsffactory.Config, r *Recorder) e
 
 // Validate checks BSF configs in the generator because BSF itself does not:
 // its ReadConfig only unmarshals, its model has no valid tags, and a version
-// mismatch is only logged (docs/nf-config-inventory.md §5.1).
+// mismatch is only logged.
 func (BSFAdapter) Validate(cfg *bsffactory.Config) error {
 	var errs []error
 	add := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }

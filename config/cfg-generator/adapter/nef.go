@@ -5,9 +5,9 @@ import (
 	neffactory "github.com/free5gc/nef/pkg/factory"
 )
 
-// NEFAdapter applies global fields to nefcfg.yaml (docs/global-mapping.md §1).
+// NEFAdapter applies global fields to nefcfg.yaml.
 //
-//   - nrf, sbiScheme, logger, timeouts: see applyCommon
+//   - nrf, nrfCertPem, sbiScheme, logger, timeouts: see applyCommon
 type NEFAdapter struct{}
 
 var _ Adapter[neffactory.Config] = NEFAdapter{}
@@ -29,6 +29,7 @@ func (NEFAdapter) Apply(g *global.Global, cfg *neffactory.Config, r *Recorder) e
 		ReadIdleTimeout: &c.ReadIdleTimeout,
 		PingTimeout:     &c.PingTimeout,
 		NrfUri:          &c.NrfUri,
+		NrfCertPem:      &c.NrfCertPem,
 	}
 	if c.Sbi != nil {
 		f.SbiScheme = &c.Sbi.Scheme

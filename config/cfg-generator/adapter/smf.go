@@ -11,7 +11,7 @@ import (
 	smffactory "github.com/free5gc/smf/pkg/factory"
 )
 
-// SMFAdapter applies global fields to smfcfg.yaml (docs/global-mapping.md §1).
+// SMFAdapter applies global fields to smfcfg.yaml.
 //
 //   - plmn:       plmnList[*]
 //   - snssaiList: snssaiInfos[*].sNssai, then
@@ -19,7 +19,7 @@ import (
 //   - dnnList:    snssaiInfos[*].dnnInfos[*].dnn, then
 //     upNodes.<node>.sNssaiUpfInfos[*].dnnUpfInfoList[*].dnn          (value mapping);
 //     upNodes.<node>.interfaces[*].networkInstances[*] follow the same mapping
-//   - nrf, sbiScheme, logger, timeouts: see applyCommon
+//   - nrf, nrfCertPem, sbiScheme, logger, timeouts: see applyCommon
 //
 // upNodes is a map; nodes are always visited in sorted name order so that
 // value collection and the change log are deterministic.
@@ -103,6 +103,7 @@ func (SMFAdapter) Apply(g *global.Global, cfg *smffactory.Config, r *Recorder) e
 		ReadIdleTimeout: &c.ReadIdleTimeout,
 		PingTimeout:     &c.PingTimeout,
 		NrfUri:          &c.NrfUri,
+		NrfCertPem:      &c.NrfCertPem,
 	}
 	if c.Sbi != nil {
 		f.SbiScheme = &c.Sbi.Scheme

@@ -66,7 +66,8 @@ new_sandbox() {
     cp "${REPO_ROOT}/run.sh" "${box}/"
     cp "${REPO_ROOT}"/config/*.yaml "${box}/config/"
     # Ignore local generated outputs when simulating a clean checkout.
-    for nf in ${NFS}; do rm -f "${box}/config/${nf}cfg.yaml"; done
+    for nf in ${NFS}; do rm -f "${box}/config/${nf}cfg.yaml" "${box}/config/${nf}cfg.test.yaml"; done
+    rm -f "${box}"/config/*.bak.yaml
     cp "${WORK}/cfg-generator" "${box}/bin/"
     for nf in ${NFS}; do cp "${STUBS}/nf" "${box}/bin/${nf}"; done
     echo "${box}"
@@ -243,6 +244,11 @@ check "make generate-config exit code 0 (got ${RC})" [ "${RC}" -eq 0 ]
 check "make built the missing generator" [ -x "${BOX}/bin/cfg-generator" ]
 check "make generated all 16 configs (15 NFs and webui)" [ "$(grep -lFx "${MARKER}" "${BOX}"/config/*cfg.yaml | wc -l)" -eq 16 ]
 check "make used the alternate input" grep -q 'mcc: "001"' "${BOX}/config/bsfcfg.yaml"
+for nf in upf n3iwf tngf; do
+    check "make generated ${nf}cfg.test.yaml from the test overlay" grep -qxF "${MARKER}" "${BOX}/config/${nf}cfg.test.yaml"
+done
+check "test config takes the overlay address" grep -q 'addr: 10.200.200.101' "${BOX}/config/upfcfg.test.yaml"
+check "test config follows the alternate global" grep -q 'mcc: "001"' "${BOX}/config/n3iwfcfg.test.yaml"
 
 echo "Case 15: test entry points stop before networking when generation fails"
 BOX=$(new_sandbox entrypoints)
@@ -277,6 +283,35 @@ for spec in test.sh:TestRegistration test_ci.sh:TestRegistration \
     check "${script} uses the shared make target" grep -qx 'generate-config' "${BOX}/make.log"
     check "${script} did not touch networking" [ ! -s "${BOX}/unsafe.log" ]
 done
+
+echo "Case 16: invalid NF config stops run.sh before any NF (exit 4)"
+BOX=$(new_sandbox nfinvalid)
+sed -i '/^amf:/,/^smf:/ s/^    version: .*/    version: 9.9.9/' "${BOX}/config/global-config.yaml"
+CONFIG_BEFORE=$(config_digest "${BOX}")
+run_sh "${BOX}"
+check "exit code 4 (got ${RC})" [ "${RC}" -eq 4 ]
+check "no NF started" [ "$(started)" -eq 0 ]
+check "config/ untouched" [ "$(config_digest "${BOX}")" = "${CONFIG_BEFORE}" ]
+check "error names the NF field" grep -qF 'amf: invalid Info.Version: 9.9.9' "${BOX}/run.out"
+
+echo "Case 17: a publish failure stops run.sh before any NF (exit 5)"
+BOX=$(new_sandbox publish)
+mkdir "${BOX}/config/amfcfg.yaml" # a directory cannot be replaced by the config
+run_sh "${BOX}"
+check "exit code 5 (got ${RC})" [ "${RC}" -eq 5 ]
+check "no NF started" [ "$(started)" -eq 0 ]
+check "error lists the files already published" grep -qF 'already published: [upfcfg.yaml, nrfcfg.yaml]' "${BOX}/run.out"
+check "run.sh reports exit code 5" grep -qF 'Config generation failed (exit code 5)' "${BOX}/run.out"
+
+echo "Case 18: YAML syntax error stops run.sh before any NF (exit 1)"
+BOX=$(new_sandbox syntax)
+printf 'oops: [\n' >> "${BOX}/config/global-config.yaml"
+CONFIG_BEFORE=$(config_digest "${BOX}")
+run_sh "${BOX}"
+check "exit code 1 (got ${RC})" [ "${RC}" -eq 1 ]
+check "no NF started" [ "$(started)" -eq 0 ]
+check "config/ untouched" [ "$(config_digest "${BOX}")" = "${CONFIG_BEFORE}" ]
+check "error points at the YAML line" grep -qE 'global-config.yaml: yaml: line [0-9]+' "${BOX}/run.out"
 
 echo
 echo "passed: ${PASS}, failed: ${FAIL}"

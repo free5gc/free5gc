@@ -24,7 +24,7 @@ func (d *distinct[V]) add(v V) {
 }
 
 // buildValueMap implements the value-mapping rule for multi-valued
-// identifiers such as S-NSSAI and DNN (docs/global-mapping.md §0):
+// identifiers such as S-NSSAI and DNN:
 //
 //  1. the caller collects the NF's distinct values in a fixed path order;
 //  2. their count must equal len(global), otherwise it is an error and the

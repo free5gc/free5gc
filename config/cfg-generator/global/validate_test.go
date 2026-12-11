@@ -124,6 +124,13 @@ func TestValidate(t *testing.T) {
 			}},
 			wantPaths: []string{"timeouts.idle", "timeouts.ping"},
 		},
+		{
+			name: "timeouts: below 1ms (a number without unit)",
+			g: &global.Global{Timeouts: &global.Timeouts{
+				Idle: ptr(60 * time.Nanosecond), ReadIdle: ptr(time.Millisecond), Ping: ptr(999 * time.Microsecond),
+			}},
+			wantPaths: []string{"timeouts.idle", "timeouts.ping"},
+		},
 
 		// several fields at once: every error is collected
 		{

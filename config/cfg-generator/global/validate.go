@@ -181,8 +181,13 @@ func (v *validator) timeouts(t *Timeouts) {
 		path string
 		d    *time.Duration
 	}{{"timeouts.idle", t.Idle}, {"timeouts.readIdle", t.ReadIdle}, {"timeouts.ping", t.Ping}} {
-		if f.d != nil && *f.d < 0 {
+		switch {
+		case f.d == nil:
+		case *f.d < 0:
 			v.add(f.path, "%s must not be negative", *f.d)
+		case *f.d > 0 && *f.d < time.Millisecond:
+			// A bare number such as "idle: 60" decodes as nanoseconds.
+			v.add(f.path, "%s is below 1ms; write a unit, e.g. 60s (0s disables)", *f.d)
 		}
 	}
 }

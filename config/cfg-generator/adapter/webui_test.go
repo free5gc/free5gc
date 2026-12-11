@@ -94,3 +94,15 @@ func TestWebUIValidate(t *testing.T) {
 		})
 	}
 }
+
+// TestWebUIValidateSample: the sample webui block of config/global-config.yaml
+// is accepted, and breaking a field the NF itself checks is rejected.
+func TestWebUIValidateSample(t *testing.T) {
+	cfg := sampleInput(t, "webui").WebUI
+	require.NoError(t, adapter.WebUIAdapter{}.Validate(cfg), "the sample block is valid")
+
+	cfg.Configuration.NrfUri = "127.0.0.10:8000"
+	err := adapter.WebUIAdapter{}.Validate(cfg)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "must be an absolute URL")
+}

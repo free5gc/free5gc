@@ -5,9 +5,9 @@ import (
 	udmfactory "github.com/free5gc/udm/pkg/factory"
 )
 
-// UDMAdapter applies global fields to udmcfg.yaml (docs/global-mapping.md §1).
+// UDMAdapter applies global fields to udmcfg.yaml.
 //
-//   - nrf, sbiScheme, logger, timeouts: see applyCommon
+//   - nrf, nrfCertPem, sbiScheme, logger, timeouts: see applyCommon
 type UDMAdapter struct{}
 
 var _ Adapter[udmfactory.Config] = UDMAdapter{}
@@ -29,6 +29,7 @@ func (UDMAdapter) Apply(g *global.Global, cfg *udmfactory.Config, r *Recorder) e
 		ReadIdleTimeout: &c.ReadIdleTimeout,
 		PingTimeout:     &c.PingTimeout,
 		NrfUri:          &c.NrfUri,
+		NrfCertPem:      &c.NrfCertPem,
 	}
 	if c.Sbi != nil {
 		f.SbiScheme = &c.Sbi.Scheme

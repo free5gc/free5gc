@@ -3,7 +3,9 @@
 package generator
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/free5gc/config/cfg-generator/adapter"
@@ -21,6 +23,12 @@ type Options struct {
 	Strict bool
 	// Now is used for backup file names. Defaults to time.Now.
 	Now func() time.Time
+	// OverlayPath, if set, is merged into InputPath (see LoadWithOverlay) and
+	// only the NFs it names are generated. Suffix is then required.
+	OverlayPath string
+	// Suffix is inserted before ".yaml" in output names, e.g. ".test" gives
+	// upfcfg.test.yaml.
+	Suffix string
 }
 
 // Result describes a run.
@@ -41,7 +49,10 @@ func Run(opts Options) (*Result, error) {
 		opts.Now = time.Now
 	}
 
-	in, err := Load(opts.InputPath)
+	if opts.OverlayPath != "" && opts.Suffix == "" {
+		return nil, stageErr(StageInput, errors.New("--overlay requires --suffix, so the default configs are not overwritten"))
+	}
+	in, err := LoadWithOverlay(opts.InputPath, opts.OverlayPath)
 	if err != nil {
 		return nil, err
 	}
@@ -50,6 +61,7 @@ func Run(opts Options) (*Result, error) {
 		return nil, stageErr(StageGlobal, errs...)
 	}
 
+	in.deriveNrfCertPem()
 	units := in.Units()
 	res := &Result{}
 	rec := &adapter.Recorder{}
@@ -82,8 +94,9 @@ func Run(opts Options) (*Result, error) {
 			errs = append(errs, fmt.Errorf("%s: %w", u.NF, mErr))
 			continue
 		}
-		files = append(files, File{Name: u.FileName, Data: data})
-		res.Files = append(res.Files, u.FileName)
+		name := withSuffix(u.FileName, opts.Suffix)
+		files = append(files, File{Name: name, Data: data})
+		res.Files = append(res.Files, name)
 	}
 	if len(errs) > 0 {
 		return nil, stageErr(StagePublish, errs...)
@@ -102,4 +115,9 @@ func Run(opts Options) (*Result, error) {
 		return nil, stageErr(StagePublish, err)
 	}
 	return res, nil
+}
+
+// withSuffix inserts suffix before the ".yaml" extension of name.
+func withSuffix(name, suffix string) string {
+	return strings.TrimSuffix(name, ".yaml") + suffix + ".yaml"
 }

@@ -12,6 +12,7 @@ CFG_GENERATOR = cfg-generator
 CFG_GENERATOR_PATH = config/cfg-generator
 CFG_GENERATOR_GO_FILES = $(shell find $(CFG_GENERATOR_PATH) -name "*.go" ! -name "*_test.go") $(CFG_GENERATOR_PATH)/go.mod
 GLOBAL_CONFIG ?= config/global-config.yaml
+GLOBAL_CONFIG_TEST ?= config/global-config.test.yaml
 
 NF_GO_FILES = $(shell find $(GO_SRC_PATH)/$(%) -name "*.go" ! -name "*_test.go")
 WEBCONSOLE_GO_FILES = $(shell find $(WEBCONSOLE) -name "*.go" ! -name "*_test.go")
@@ -62,6 +63,8 @@ $(CFG_GENERATOR): $(GO_BIN_PATH)/$(CFG_GENERATOR)
 
 generate-config: $(CFG_GENERATOR)
 	./$(GO_BIN_PATH)/$(CFG_GENERATOR) -i "$(GLOBAL_CONFIG)" -o ./config --strict
+	[ ! -f "$(GLOBAL_CONFIG_TEST)" ] || ./$(GO_BIN_PATH)/$(CFG_GENERATOR) -i "$(GLOBAL_CONFIG)" \
+		--overlay "$(GLOBAL_CONFIG_TEST)" --suffix .test -o ./config --strict
 
 $(GO_BIN_PATH)/$(CFG_GENERATOR): $(CFG_GENERATOR_GO_FILES)
 	@echo "Start building $(@F)...."

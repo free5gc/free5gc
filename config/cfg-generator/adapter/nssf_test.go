@@ -6,13 +6,81 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/free5gc/openapi/models"
-
 	amffactory "github.com/free5gc/amf/pkg/factory"
 	"github.com/free5gc/config/cfg-generator/adapter"
 	"github.com/free5gc/config/cfg-generator/global"
 	nssffactory "github.com/free5gc/nssf/pkg/factory"
+	"github.com/free5gc/openapi/models"
 )
+
+func TestNSSFNrfPrefixAndPlmn(t *testing.T) {
+	cfg := &nssffactory.Config{Configuration: &nssffactory.Configuration{
+		Sbi:               &nssffactory.Sbi{Scheme: models.UriScheme_HTTP},
+		NrfUri:            "http://127.0.0.10:8000",
+		SupportedPlmnList: []models.PlmnId{{Mcc: "208", Mnc: "93"}},
+		SupportedNssaiInPlmnList: []nssffactory.SupportedNssaiInPlmn{
+			{PlmnId: &models.PlmnId{Mcc: "208", Mnc: "93"}},
+			{PlmnId: nil},
+		},
+		NsiList: []nssffactory.NsiConfig{{NsiInformationList: []models.Nssf_NSSel_NsiInformation{
+			{NrfId: "http://127.0.0.10:8000/nnrf-nfm/v1/nf-instances"},
+			{NrfId: "http://127.0.0.10:80001/other"},
+		}}},
+		AmfSetList: []nssffactory.AmfSetConfig{
+			{NrfAmfSet: "http://127.0.0.10:8000/nnrf-nfm/v1/nf-instances"},
+			{NrfAmfSet: "http://localhost:8084/nnrf-nfm/v1/nf-instances"},
+			{NrfAmfSet: ""},
+		},
+	}}
+	r := &adapter.Recorder{}
+	require.NoError(t, adapter.NSSFAdapter{}.Apply(&global.Global{
+		Plmn:      &models.PlmnId{Mcc: "001", Mnc: "01"},
+		Nrf:       &global.NrfRef{Scheme: "https", Host: "nrf", Port: 443},
+		SbiScheme: ptr("https"),
+	}, cfg, r))
+
+	c := cfg.Configuration
+	assert.Equal(t, "https://nrf:443", c.NrfUri)
+	assert.Equal(t, models.UriScheme_HTTPS, c.Sbi.Scheme)
+	assert.Equal(t, models.PlmnId{Mcc: "001", Mnc: "01"}, c.SupportedPlmnList[0])
+	assert.Equal(t, models.PlmnId{Mcc: "001", Mnc: "01"}, *c.SupportedNssaiInPlmnList[0].PlmnId)
+	assert.Nil(t, c.SupportedNssaiInPlmnList[1].PlmnId, "missing plmnId is not invented")
+	assert.Equal(t, "https://nrf:443/nnrf-nfm/v1/nf-instances", c.NsiList[0].NsiInformationList[0].NrfId)
+	assert.Equal(t, "http://127.0.0.10:80001/other", c.NsiList[0].NsiInformationList[1].NrfId,
+		"a longer port is not a URI prefix match")
+	assert.Equal(t, "https://nrf:443/nnrf-nfm/v1/nf-instances", c.AmfSetList[0].NrfAmfSet)
+	assert.Equal(t, "http://localhost:8084/nnrf-nfm/v1/nf-instances", c.AmfSetList[1].NrfAmfSet, "other NRF kept")
+	assert.Equal(t, "", c.AmfSetList[2].NrfAmfSet)
+}
+
+func TestNSSFNrfPrefixSkippedWhenNrfUriEmpty(t *testing.T) {
+	cfg := &nssffactory.Config{Configuration: &nssffactory.Configuration{
+		AmfSetList: []nssffactory.AmfSetConfig{{NrfAmfSet: "http://x/nnrf"}},
+	}}
+	require.NoError(t, adapter.NSSFAdapter{}.Apply(&global.Global{
+		Nrf: &global.NrfRef{Scheme: "http", Host: "nrf", Port: 1},
+	}, cfg, &adapter.Recorder{}))
+	assert.Equal(t, "http://x/nnrf", cfg.Configuration.AmfSetList[0].NrfAmfSet)
+	assert.Equal(t, "http://nrf:1", cfg.Configuration.NrfUri)
+}
+
+func TestNSSFValidateAddsMissingChecks(t *testing.T) {
+	err := adapter.NSSFAdapter{}.Validate(&nssffactory.Config{
+		Info:          &nssffactory.Info{Version: "1.0.2"},
+		Configuration: &nssffactory.Configuration{NrfUri: "not a url"},
+		Logger:        &nssffactory.Logger{Level: "info"},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "configuration.sbi is required")
+	assert.Contains(t, err.Error(), `configuration.nrfUri "not a url" must be an absolute URL`)
+	assert.Contains(t, err.Error(), "configuration.serviceNameList is required")
+
+	err = adapter.NSSFAdapter{}.Validate(&nssffactory.Config{
+		Configuration: &nssffactory.Configuration{Sbi: &nssffactory.Sbi{Scheme: "ftp"}},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `configuration.sbi.scheme "ftp" must be http or https`)
+}
 
 var (
 	homePlmn    = models.PlmnId{Mcc: "208", Mnc: "93"}
@@ -280,4 +348,16 @@ func TestAMFSliceAnchor(t *testing.T) {
 	amf.Configuration.PlmnSupportList[0].SNssaiList[0] = newA
 	assert.Equal(t, homePlmn, *a.Plmn, "anchor is a copy taken before AMF is rewritten")
 	assert.Equal(t, oldA, a.Snssais[0])
+}
+
+// TestNSSFValidateSample: the sample nssf block of config/global-config.yaml
+// is accepted, and breaking a field the NF itself checks is rejected.
+func TestNSSFValidateSample(t *testing.T) {
+	cfg := sampleInput(t, "nssf").NSSF
+	require.NoError(t, adapter.NSSFAdapter{}.Validate(cfg), "the sample block is valid")
+
+	cfg.Configuration.NrfUri = "not a url"
+	err := adapter.NSSFAdapter{}.Validate(cfg)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "must be an absolute URL")
 }

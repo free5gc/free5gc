@@ -13,12 +13,12 @@ import (
 
 // Global is the `global:` block of the integrated input file.
 //
-// Semantics (docs/adapter-data-model.md §2):
+// Semantics:
 //   - a nil scalar or nil list means "not provided": NF values are kept;
 //   - an empty list (`[]`) is rejected by Validate, so a typo cannot wipe
 //     NF settings.
 //
-// The NF paths each field maps to are listed in docs/global-mapping.md.
+// The NF paths each field maps to are listed in each adapter's doc comment.
 type Global struct {
 	// Plmn is the home PLMN.
 	Plmn *models.PlmnId `yaml:"plmn,omitempty"`
@@ -31,6 +31,10 @@ type Global struct {
 	Dnns []string `yaml:"dnnList,omitempty"`
 	// Nrf is the NRF SBI endpoint; NFs get it as nrfUri.
 	Nrf *NrfRef `yaml:"nrf,omitempty"`
+	// NrfCertPem is the NRF certificate path; NFs that verify the NRF get it as
+	// nrfCertPem. It is not read from YAML: the generator derives it from the
+	// nrf block's configuration.sbi.cert.pem, so the path is written once.
+	NrfCertPem *string `yaml:"-"`
 	// SbiScheme is the SBI scheme of every NF: "http" or "https".
 	SbiScheme *string `yaml:"sbiScheme,omitempty"`
 	// MongoDB overrides the database of every NF that has one, field by field.
@@ -69,8 +73,7 @@ type Logger struct {
 
 // Timeouts map to the NF fields idleTimeout, readIdleTimeout and pingTimeout.
 // Each is applied only when provided. Omitting them in an NF config does not
-// mean "use the sample value": AMF falls back to 1ms / 1s / 2s
-// (docs/nf-config-defaults.md).
+// mean "use the sample value": AMF falls back to 1ms / 1s / 2s.
 type Timeouts struct {
 	Idle     *time.Duration `yaml:"idle,omitempty"`
 	ReadIdle *time.Duration `yaml:"readIdle,omitempty"`
