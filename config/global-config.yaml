@@ -1,0 +1,1197 @@
+# Edit this file, then run ./run.sh (or make generate-config). The generator
+# writes config/<nf>cfg.yaml for every NF block below; do not edit those files.
+#
+# - global: shared values (PLMN, TAC, slices, DNNs, NRF, ...).
+#   Omit a field to keep the values written in the NF blocks.
+# - NF blocks (upf, nrf, amf, ..., webui): each NF's own config format.
+#
+# What each global field changes in each NF is listed in the doc comment of
+# that NF's adapter, config/cfg-generator/adapter/<nf>.go.
+
+global:
+  plmn: # home PLMN
+    mcc: "208" # Mobile Country Code (3 digits)
+    mnc: "93" # Mobile Network Code (2 or 3 digits)
+  tac: "000001" # Tracking Area Code (3 bytes hex string)
+  snssaiList: # slices; the i-th distinct S-NSSAI of the AMF block, wherever it appears, becomes the i-th entry
+    - sst: 1 # Slice/Service Type (0..255)
+      sd: "010203" # Slice Differentiator (3 bytes hex string)
+    - sst: 1
+      sd: "112233"
+  dnnList: # data network names; mapped from AMF supportDnnList the same way
+    - internet
+  nrf: # NRF SBI endpoint
+    scheme: http
+    host: 127.0.0.10
+    port: 8000
+  sbiScheme: http # http or https
+  # mongodb: # database of nrf, udr, pcf, chf, bsf and webui; omit to keep each NF's value
+  #   name: free5gc
+  #   url: mongodb://127.0.0.1:27017 # the samples mix 127.0.0.1 and localhost
+  logger: # omit a field to keep each NF's value
+    enable: true
+    level: info # trace, debug, info, warn, error, fatal, panic
+    reportCaller: false
+  timeouts: # idle: HTTP server, readIdle/ping: HTTP/2 health check; 0s disables
+    idle: 60s
+    readIdle: 60s
+    ping: 15s
+
+upf:
+  version: 1.0.3
+  description: UPF initial local configuration
+
+  pfcp:
+    addr: 127.0.0.8
+    nodeID: 127.0.0.8
+    retransTimeout: 1s
+    maxRetrans: 3
+
+  gtpu:
+    forwarder: gtp5g
+    # N3/N9 GTP-U address; SMF's N3 endpoint for this UPF must use the same IP
+    ifList:
+      - addr: 127.0.0.8
+        type: N3
+        # name: upf.5gc.nctu.me
+        # ifname: gtpif
+        # mtu: 1400
+
+  # UE IP pools; uncomment natifname or natIfCIDR to NAT UE traffic
+  dnnList:
+    - dnn: internet
+      cidr: 10.60.0.0/16
+      # natifname: eth0
+      # natIfCIDR: 192.168.0.0/24
+      ipForwardEnable: true
+      # tcpMss: 1400
+    - dnn: internet
+      cidr: 10.61.0.0/16
+      # natifname: eth0
+      # natIfCIDR: 192.168.0.0/24
+      ipForwardEnable: true
+      # tcpMss: 1400
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+  ees:
+    enabled: false
+    ip: 127.0.0.8
+    port: 8088
+
+nrf:
+  info:
+    version: 1.0.2
+    description: NRF initial local configuration
+
+  configuration:
+    idleTimeout: 60s
+    readIdleTimeout: 60s
+    pingTimeout: 15s
+    mongodb:
+      name: free5gc
+      url: mongodb://127.0.0.1:27017
+    sbi:
+      scheme: http
+      registerIPv4: 127.0.0.10
+      bindingIPv4: 127.0.0.10
+      port: 8000
+      cert:
+        verify: false
+        pem: cert/nrf.pem # every NF that verifies the NRF gets this path as nrfCertPem
+        key: cert/nrf.key
+      rootcert:
+        pem: cert/root.pem
+        key: cert/root.key
+      oauth: true
+    DefaultPlmnId:
+      mcc: 208
+      mnc: 93
+    serviceNameList:
+      - nnrf-nfm
+      - nnrf-disc
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+amf:
+  info:
+    version: 1.0.9
+    description: AMF initial local configuration
+
+  configuration:
+    idleTimeout: 60s
+    readIdleTimeout: 60s
+    pingTimeout: 15s
+    amfName: AMF
+    ngapIpList:
+      - 127.0.0.18
+    ngapPort: 38412
+
+    sbi:
+      scheme: http
+      registerIPv4: 127.0.0.18
+      bindingIPv4: 127.0.0.18
+      port: 8000
+      tls:
+        verify: false
+        pem: cert/amf.pem
+        key: cert/amf.key
+
+    serviceNameList:
+      - namf-comm
+      - namf-evts
+      - namf-mt
+      - namf-loc
+      - namf-oam
+      - namf-callback
+
+    servedGuamiList:
+      - plmnId:
+          mcc: 208
+          mnc: 93
+        amfId: cafe00
+
+    supportTaiList:
+      - plmnId:
+          mcc: 208
+          mnc: 93
+        tac: 000001
+
+    plmnSupportList:
+      - plmnId:
+          mcc: 208
+          mnc: 93
+        snssaiList:
+          - sst: 1
+            sd: 010203
+          - sst: 1
+            sd: 112233
+
+    supportDnnList:
+      - internet
+    nrfUri: http://127.0.0.10:8000
+
+    security:
+      integrityOrder:
+        - NIA2
+        # - NIA0
+      cipheringOrder:
+        - NEA0
+        - NEA2
+
+    networkName:
+      full: free5GC
+      short: free
+
+    ngapIE:
+      mobilityRestrictionList:
+        enable: true
+      maskedIMEISV:
+        enable: true
+      redirectionVoiceFallback:
+        enable: false
+
+    nasIE:
+      networkFeatureSupport5GS:
+        enable: true
+        length: 1
+        imsVoPS: 0
+        emc: 0
+        emf: 0
+        iwkN26: 0
+        mpsi: 0
+        emcN3: 0
+        mcsi: 0
+    t3502Value: 720
+    t3512Value: 3600
+    non3gppDeregTimerValue: 3240
+    t3513:
+      enable: true
+      expireTime: 6s
+      maxRetryTimes: 4
+    t3522:
+      enable: true
+      expireTime: 6s
+      maxRetryTimes: 4
+    t3550:
+      enable: true
+      expireTime: 6s
+      maxRetryTimes: 4
+    t3555:
+      enable: true
+      expireTime: 6s
+      maxRetryTimes: 4
+    t3560:
+      enable: true
+      expireTime: 6s
+      maxRetryTimes: 4
+    t3565:
+      enable: true
+      expireTime: 6s
+      maxRetryTimes: 4
+    t3570:
+      enable: true
+      expireTime: 6s
+      maxRetryTimes: 4
+    locality: area1
+
+    sctp:
+      numOstreams: 3
+      maxInstreams: 5
+      maxAttempts: 2
+      maxInitTimeout: 2
+    defaultUECtxReq: false
+
+    ngapWorkerPoolSize: 0
+    ngapTaskBufferSize: 4096
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+smf:
+  info:
+    version: 1.0.7
+    description: SMF initial local configuration
+
+  configuration:
+    idleTimeout: 60s
+    readIdleTimeout: 60s
+    pingTimeout: 15s
+    smfName: SMF
+
+    sbi:
+      scheme: http
+      registerIPv4: 127.0.0.2
+      bindingIPv4: 127.0.0.2
+      port: 8000
+      tls:
+        verify: false
+        key: cert/smf.key
+        pem: cert/smf.pem
+
+    serviceNameList:
+      - nsmf-pdusession
+      - nsmf-event-exposure
+      - nsmf-oam
+      - nsmf-callback
+
+    snssaiInfos:
+      - sNssai:
+          sst: 1
+          sd: 010203
+        dnnInfos:
+          - dnn: internet
+            dns:
+              ipv4: 8.8.8.8
+              ipv6: 2001:4860:4860::8888
+      - sNssai:
+          sst: 1
+          sd: 112233
+        dnnInfos:
+          - dnn: internet
+            dns:
+              ipv4: 8.8.8.8
+              ipv6: 2001:4860:4860::8888
+
+    plmnList:
+      - mcc: 208
+        mnc: 93
+    locality: area1
+
+    pfcp:
+      nodeID: 127.0.0.1
+      listenAddr: 127.0.0.1
+      externalAddr: 127.0.0.1
+      assocFailAlertInterval: 10s
+      assocFailRetryInterval: 30s
+      heartbeatInterval: 10s
+
+    userplaneInformation:
+      upNodes:
+        gNB1:
+          type: AN
+        UPF:
+          type: UPF
+          nodeID: 127.0.0.8
+          addr: 127.0.0.8
+          # nupfEeApiRoot: http://upf.example.com:<nupf-ee-port>
+          sNssaiUpfInfos:
+            - sNssai:
+                sst: 1
+                sd: 010203
+              dnnUpfInfoList:
+                - dnn: internet
+                  pools:
+                    - cidr: 10.60.0.0/16
+                  staticPools:
+                    - cidr: 10.60.100.0/24
+            - sNssai:
+                sst: 1
+                sd: 112233
+              dnnUpfInfoList:
+                - dnn: internet
+                  pools:
+                    - cidr: 10.61.0.0/16
+                  staticPools:
+                    - cidr: 10.61.100.0/24
+          interfaces:
+            - interfaceType: N3
+              # N3 address of this UPF: the same IP as the UPF GTP-U address (not 0.0.0.0)
+              endpoints:
+                - 127.0.0.8
+              networkInstances:
+                - internet
+
+      links:
+        - A: gNB1
+          B: UPF
+
+    t3591:
+      enable: true
+      expireTime: 16s
+      maxRetryTimes: 3
+
+    t3592:
+      enable: true
+      expireTime: 16s
+      maxRetryTimes: 3
+
+    nrfUri: http://127.0.0.10:8000
+    urrPeriod: 30
+    urrThreshold: 500000
+    requestedUnit: 1000
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+udr:
+  info:
+    version: 1.1.0
+    description: UDR initial local configuration
+
+  configuration:
+    idleTimeout: 60s
+    readIdleTimeout: 60s
+    pingTimeout: 15s
+    sbi:
+      scheme: http
+      registerIPv4: 127.0.0.4
+      bindingIPv4: 127.0.0.4
+      port: 8000
+      tls:
+        verify: false
+        pem: cert/udr.pem
+        key: cert/udr.key
+    dbConnectorType: mongodb
+    mongodb:
+      name: free5gc
+      url: mongodb://localhost:27017
+    nrfUri: http://127.0.0.10:8000
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+pcf:
+  info:
+    version: 1.0.2
+    description: PCF initial local configuration
+
+  configuration:
+    idleTimeout: 60s
+    readIdleTimeout: 60s
+    pingTimeout: 15s
+    pcfName: PCF
+    dnnList: [free5gc, internet] # NRF registration also advertises the legacy free5gc DNN
+    sbi:
+      scheme: http
+      registerIPv4: 127.0.0.7
+      bindingIPv4: 127.0.0.7
+      port: 8000
+      tls:
+        verify: false
+        pem: cert/pcf.pem
+        key: cert/pcf.key
+    timeFormat: 2019-01-02 15:04:05
+    defaultBdtRefId: BdtPolicyId-
+    nrfUri: http://127.0.0.10:8000
+    bsf:
+      enable: true
+    serviceList:
+      - serviceName: npcf-am-policy-control
+      - serviceName: npcf-smpolicycontrol
+        suppFeat: 3fff
+      - serviceName: npcf-bdtpolicycontrol
+      - serviceName: npcf-policyauthorization
+        suppFeat: 3
+      - serviceName: npcf-eventexposure
+      - serviceName: npcf-ue-policy-control
+      - serviceName: npcf-callback
+    mongodb:
+      name: free5gc
+      url: mongodb://localhost:27017
+    locality: area1
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+udm:
+  info:
+    version: 1.0.3
+    description: UDM initial local configuration
+
+  configuration:
+    idleTimeout: 60s
+    readIdleTimeout: 60s
+    pingTimeout: 15s
+    serviceNameList:
+      - nudm-sdm
+      - nudm-uecm
+      - nudm-ueau
+      - nudm-ee
+      - nudm-pp
+    sbi:
+      scheme: http
+      registerIPv4: 127.0.0.3
+      bindingIPv4: 127.0.0.3
+      port: 8000
+      tls:
+        verify: false
+        pem: cert/udm.pem
+        key: cert/udm.key
+    nrfUri: http://127.0.0.10:8000
+
+    SuciProfile:
+      - ProtectionScheme: 1
+        PrivateKey: c53c22208b61860b06c62e5406a7b330c2b577aa5558981510d128247d38bd1d
+        PublicKey: 5a8d38864820197c3394b92613b20b91633cbd897119273bf8e4a6f4eec0a650
+      - ProtectionScheme: 2
+        PrivateKey: F1AB1074477EBCC7F554EA1C5FC368B1616730155E0041AC447D6301975FECDA
+        PublicKey: 0472DA71976234CE833A6907425867B82E074D44EF907DFB4B3E21C1C2256EBCD15A7DED52FCBB097A4ED250E036C7B9C8C7004C4EEDC4F068CD7BF8D3F900E3B4
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+nssf:
+  info:
+    version: 1.0.2
+    description: NSSF initial local configuration
+
+  # Only AMF's slices and the home PLMN follow global; other entries are examples
+  configuration:
+    idleTimeout: 60s
+    readIdleTimeout: 60s
+    pingTimeout: 15s
+    nssfName: NSSF
+    sbi:
+      scheme: http
+      registerIPv4: 127.0.0.31
+      bindingIPv4: 127.0.0.31
+      port: 8000
+      tls:
+        verify: false
+        pem: cert/nssf.pem
+        key: cert/nssf.key
+    serviceNameList:
+      - nnssf-nsselection
+      - nnssf-nssaiavailability
+    nrfUri: http://127.0.0.10:8000
+    supportedPlmnList:
+      - mcc: 208
+        mnc: 93
+    supportedNssaiInPlmnList:
+      - plmnId:
+          mcc: 208
+          mnc: 93
+        supportedSnssaiList:
+          - sst: 1
+            sd: 010203
+          - sst: 1
+            sd: 112233
+          - sst: 1
+            sd: 000003
+          - sst: 2
+            sd: 000001
+          - sst: 2
+            sd: 000002
+    nsiList:
+      - snssai:
+          sst: 1
+        nsiInformationList:
+          - nrfId: http://127.0.0.10:8000/nnrf-nfm/v1/nf-instances
+            nsiId: 10
+      - snssai:
+          sst: 1
+          sd: 000001
+        nsiInformationList:
+          - nrfId: http://127.0.0.10:8000/nnrf-nfm/v1/nf-instances
+            nsiId: 11
+      - snssai:
+          sst: 1
+          sd: 000002
+        nsiInformationList:
+          - nrfId: http://127.0.0.10:8000/nnrf-nfm/v1/nf-instances
+            nsiId: 12
+          - nrfId: http://127.0.0.10:8000/nnrf-nfm/v1/nf-instances
+            nsiId: 12
+      - snssai:
+          sst: 1
+          sd: 000003
+        nsiInformationList:
+          - nrfId: http://127.0.0.10:8000/nnrf-nfm/v1/nf-instances
+            nsiId: 13
+      - snssai:
+          sst: 2
+        nsiInformationList:
+          - nrfId: http://127.0.0.10:8000/nnrf-nfm/v1/nf-instances
+            nsiId: 20
+      - snssai:
+          sst: 2
+          sd: 000001
+        nsiInformationList:
+          - nrfId: http://127.0.0.10:8000/nnrf-nfm/v1/nf-instances
+            nsiId: 21
+      - snssai:
+          sst: 1
+          sd: 010203
+        nsiInformationList:
+          - nrfId: http://127.0.0.10:8000/nnrf-nfm/v1/nf-instances
+            nsiId: 22
+      - snssai:
+          sst: 1
+          sd: 112233
+        nsiInformationList:
+          - nrfId: http://127.0.0.10:8000/nnrf-nfm/v1/nf-instances
+            nsiId: 23
+    amfSetList:
+      - amfSetId: 1
+        amfList:
+          - ffa2e8d7-3275-49c7-8631-6af1df1d9d26
+          - 0e8831c3-6286-4689-ab27-1e2161e15cb1
+          - a1fba9ba-2e39-4e22-9c74-f749da571d0d
+        nrfAmfSet: http://127.0.0.10:8000/nnrf-nfm/v1/nf-instances
+        supportedNssaiAvailabilityData:
+          - tai:
+              plmnId:
+                mcc: 466
+                mnc: 92
+              tac: 33456
+            supportedSnssaiList:
+              - sst: 1
+                sd: 000001
+              - sst: 1
+                sd: 000002
+              - sst: 2
+                sd: 000001
+          - tai:
+              plmnId:
+                mcc: 466
+                mnc: 92
+              tac: 33457
+            supportedSnssaiList:
+              - sst: 1
+              - sst: 1
+                sd: 000001
+              - sst: 1
+                sd: 000002
+      - amfSetId: 2
+        nrfAmfSet: http://localhost:8084/nnrf-nfm/v1/nf-instances
+        supportedNssaiAvailabilityData:
+          - tai:
+              plmnId:
+                mcc: 466
+                mnc: 92
+              tac: 33456
+            supportedSnssaiList:
+              - sst: 1
+              - sst: 1
+                sd: 000001
+              - sst: 1
+                sd: 000003
+              - sst: 2
+                sd: 000001
+          - tai:
+              plmnId:
+                mcc: 466
+                mnc: 92
+              tac: 33458
+            supportedSnssaiList:
+              - sst: 1
+              - sst: 1
+                sd: 000001
+              - sst: 2
+    amfList:
+      - nfId: 469de254-2fe5-4ca0-8381-af3f500af77c
+        supportedNssaiAvailabilityData:
+          - tai:
+              plmnId:
+                mcc: 466
+                mnc: 92
+              tac: 33456
+            supportedSnssaiList:
+              - sst: 1
+              - sst: 1
+                sd: 000002
+              - sst: 2
+          - tai:
+              plmnId:
+                mcc: 466
+                mnc: 92
+              tac: 33457
+            supportedSnssaiList:
+              - sst: 1
+                sd: 000001
+              - sst: 1
+                sd: 000002
+      - nfId: fbe604a8-27b2-417e-bd7c-8a7be2691f8d
+        supportedNssaiAvailabilityData:
+          - tai:
+              plmnId:
+                mcc: 466
+                mnc: 92
+              tac: 33458
+            supportedSnssaiList:
+              - sst: 1
+              - sst: 1
+                sd: 000001
+              - sst: 1
+                sd: 000003
+              - sst: 2
+          - tai:
+              plmnId:
+                mcc: 466
+                mnc: 92
+              tac: 33459
+            supportedSnssaiList:
+              - sst: 1
+              - sst: 1
+                sd: 000001
+              - sst: 2
+              - sst: 2
+                sd: 000001
+      - nfId: b9e6e2cb-5ce8-4cb6-9173-a266dd9a2f0c
+        supportedNssaiAvailabilityData:
+          - tai:
+              plmnId:
+                mcc: 466
+                mnc: 92
+              tac: 33456
+            supportedSnssaiList:
+              - sst: 1
+              - sst: 1
+                sd: 000001
+              - sst: 1
+                sd: 000002
+              - sst: 2
+          - tai:
+              plmnId:
+                mcc: 466
+                mnc: 92
+              tac: 33458
+            supportedSnssaiList:
+              - sst: 1
+              - sst: 1
+                sd: 000001
+              - sst: 2
+              - sst: 2
+                sd: 000001
+    taList:
+      - tai:
+          plmnId:
+            mcc: 466
+            mnc: 92
+          tac: 33456
+        accessType: 3GPP_ACCESS
+        supportedSnssaiList:
+          - sst: 1
+          - sst: 1
+            sd: 000001
+          - sst: 1
+            sd: 000002
+          - sst: 2
+      - tai:
+          plmnId:
+            mcc: 466
+            mnc: 92
+          tac: 33457
+        accessType: 3GPP_ACCESS
+        supportedSnssaiList:
+          - sst: 1
+          - sst: 1
+            sd: 000001
+          - sst: 1
+            sd: 000002
+          - sst: 2
+      - tai:
+          plmnId:
+            mcc: 466
+            mnc: 92
+          tac: 33458
+        accessType: 3GPP_ACCESS
+        supportedSnssaiList:
+          - sst: 1
+          - sst: 1
+            sd: 000001
+          - sst: 1
+            sd: 000003
+          - sst: 2
+        restrictedSnssaiList:
+          - homePlmnId:
+              mcc: 310
+              mnc: 560
+            sNssaiList:
+              - sst: 1
+                sd: 000003
+      - tai:
+          plmnId:
+            mcc: 466
+            mnc: 92
+          tac: 33459
+        accessType: 3GPP_ACCESS
+        supportedSnssaiList:
+          - sst: 1
+          - sst: 1
+            sd: 000001
+          - sst: 2
+          - sst: 2
+            sd: 000001
+        restrictedSnssaiList:
+          - homePlmnId:
+              mcc: 310
+              mnc: 560
+            sNssaiList:
+              - sst: 2
+                sd: 000001
+    mappingListFromPlmn:
+      - operatorName: NTT Docomo
+        homePlmnId:
+          mcc: 440
+          mnc: 10
+        mappingOfSnssai:
+          - servingSnssai:
+              sst: 1
+              sd: 000001
+            homeSnssai:
+              sst: 1
+              sd: 1
+          - servingSnssai:
+              sst: 1
+              sd: 000002
+            homeSnssai:
+              sst: 1
+              sd: 000003
+          - servingSnssai:
+              sst: 1
+              sd: 000003
+            homeSnssai:
+              sst: 1
+              sd: 000004
+          - servingSnssai:
+              sst: 2
+              sd: 000001
+            homeSnssai:
+              sst: 2
+              sd: 000002
+      - operatorName: AT&T Mobility
+        homePlmnId:
+          mcc: 310
+          mnc: 560
+        mappingOfSnssai:
+          - servingSnssai:
+              sst: 1
+              sd: 000001
+            homeSnssai:
+              sst: 1
+              sd: 000002
+          - servingSnssai:
+              sst: 1
+              sd: 000002
+            homeSnssai:
+              sst: 1
+              sd: 000003
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+ausf:
+  info:
+    version: 1.0.3
+    description: AUSF initial local configuration
+
+  configuration:
+    idleTimeout: 60s
+    readIdleTimeout: 60s
+    pingTimeout: 15s
+    sbi:
+      scheme: http
+      registerIPv4: 127.0.0.9
+      bindingIPv4: 127.0.0.9
+      port: 8000
+      tls:
+        verify: false
+        pem: cert/ausf.pem
+        key: cert/ausf.key
+    serviceNameList:
+      - nausf-auth
+    nrfUri: http://127.0.0.10:8000
+    plmnSupportList:
+      - mcc: 208
+        mnc: 93
+      - mcc: 123
+        mnc: 45
+    groupId: ausfGroup001
+    eapAkaSupiImsiPrefix: false
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+chf:
+  info:
+    version: 1.0.3
+    description: CHF initial local configuration
+
+  configuration:
+    idleTimeout: 60s
+    readIdleTimeout: 60s
+    pingTimeout: 15s
+    chfName: CHF
+    sbi:
+      scheme: http
+      registerIPv4: 127.0.0.113
+      bindingIPv4: 127.0.0.113
+      port: 8000
+      tls:
+        verify: false
+        pem: cert/chf.pem
+        key: cert/chf.key
+    nrfUri: http://127.0.0.10:8000
+    serviceNameList:
+      - nchf-convergedcharging
+    mongodb:
+      name: free5gc
+      url: mongodb://localhost:27017
+    quotaValidityTime: 10000
+    volumeLimit: 50000
+    volumeLimitPDU: 10000
+    volumeThresholdRate: 0.8
+    cgf:
+      enable: true
+      hostIPv4: 127.0.0.1
+      port: 2121
+      listenPort: 2122
+      passiveTransferPortRange:
+        start: 2123
+        end: 2130
+      tls:
+        pem: cert/chf.pem
+        key: cert/chf.key
+      cdrFilePath: /tmp
+    abmfDiameter:
+      protocol: tcp
+      hostIPv4: 127.0.0.113
+      port: 3868
+      tls:
+        pem: cert/chf.pem
+        key: cert/chf.key
+    rfDiameter:
+      protocol: tcp
+      hostIPv4: 127.0.0.113
+      port: 3869
+      tls:
+        pem: cert/chf.pem
+        key: cert/chf.key
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+nef:
+  info:
+    version: 1.0.1
+    description: NEF initial local configuration
+
+  configuration:
+    idleTimeout: 60s
+    readIdleTimeout: 60s
+    pingTimeout: 15s
+    sbi:
+      scheme: http
+      registerIPv4: 127.0.0.5
+      bindingIPv4: 127.0.0.5
+      port: 8000
+      tls:
+        verify: false
+        pem: cert/nef.pem
+        key: cert/nef.key
+    nrfUri: http://127.0.0.10:8000
+    serviceList:
+      - serviceName: nnef-pfdmanagement
+      - serviceName: nnef-oam
+      - serviceName: 3gpp-traffic-influence
+      - serviceName: nnef-callback
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+scp:
+  info:
+    version: 1.0.1
+    description: SCP initial local configuration
+
+  configuration:
+    idleTimeout: 60s
+    readIdleTimeout: 60s
+    pingTimeout: 15s
+    sbi:
+      scheme: http
+      registerIPv4: 127.0.0.6
+      bindingIPv4: 127.0.0.6
+      port: 8000
+      tls:
+        verify: false
+        pem: cert/scp.pem
+        key: cert/scp.key
+    nrfUri: http://127.0.0.10:8000
+    serviceList:
+      - serviceName: nausf-auth
+      - serviceName: nudm-ueau
+      - serviceName: nudm-sdm
+      - serviceName: nudr-dr
+    # amfUri ... upfUri are derived from each NF block (upf: ees address); do not set them here
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+bsf:
+  info:
+    version: 1.0.0
+    description: BSF initial local configuration
+
+  configuration:
+    idleTimeout: 60s
+    readIdleTimeout: 60s
+    pingTimeout: 15s
+    bsfName: BSF
+    sbi:
+      scheme: http
+      registerIPv4: 127.0.0.15
+      bindingIPv4: 127.0.0.15
+      port: 8000
+      tls:
+        verify: false
+        pem: cert/bsf.pem
+        key: cert/bsf.key
+    nrfUri: http://127.0.0.10:8000
+    mongodb:
+      name: free5gc
+      url: mongodb://127.0.0.1:27017
+    metrics:
+      enable: true
+      scheme: http
+      bindingIPv4: 0.0.0.0
+      port: 9091
+      namespace: free5gc
+      tls:
+        pem: cert/bsf.pem
+        key: cert/bsf.key
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+n3iwf:
+  info:
+    version: 1.0.5
+    description: N3IWF initial local configuration
+
+  configuration:
+    idleTimeout: 60s
+    n3iwfInformation:
+      globalN3IWFID:
+        plmnId:
+          mcc: 208
+          mnc: 93
+        n3iwfID: 135
+      name: free5GC_N3IWF
+      supportedTAList:
+        - tac: 000001
+          broadcastPlmnList:
+            - plmnId:
+                mcc: 208
+                mnc: 93
+              taiSliceSupportList:
+                - snssai:
+                    sst: 1
+                    sd: 010203
+                - snssai:
+                    sst: 1
+                    sd: 112233
+
+    amfSCTPAddresses:
+      - ip:
+          - 127.0.0.18
+        port: 38412
+    nasTcpPort: 20000
+
+    ikeBindAddress: 172.16.2.100
+    ipSecTunnelAddress: 10.0.0.1
+    ueIpAddressRange: 10.0.0.0/24
+    xfrmInterfaceName: xfrmi
+    xfrmInterfaceID: 1
+
+    n3iwfGtpBindAddress: 127.0.0.33
+
+    fqdn: n3iwf.free5gc.org
+
+    privateKey: cert/n3iwf.key
+    certificateAuthority: cert/n3iwf.pem
+    certificate: cert/n3iwf.pem
+
+    livenessCheck:
+      enable: true
+      transFreq: 60s
+      maxRetryTimes: 4
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+tngf:
+  info:
+    version: 1.0.3
+    description: TNGF initial local configuration
+
+  configuration:
+    idleTimeout: 60s
+    TNGFInformation:
+      GlobalTNGFID:
+        plmnId:
+          mcc: 208
+          mnc: 93
+        TNGFID: 135
+      Name: free5GC_TNGF
+      SupportedTAList:
+        - TAC: 000001
+          BroadcastPLMNList:
+            - plmnId:
+                mcc: 208
+                mnc: 93
+              TAISliceSupportList:
+                - SNSSAI:
+                    sst: 1
+                    sd: 010203
+                - SNSSAI:
+                    sst: 1
+                    sd: 112233
+
+    AMFSCTPAddresses:
+      - IP:
+          - 127.0.0.18
+        Port: 38412
+    NASTCPPort: 20000
+
+    IKEBindAddress: 192.168.1.102
+    RadiusBindAddress: 192.168.1.102
+    IPSecTunnelAddress: 10.0.0.1
+    UEIPAddressRange: 10.0.0.0/24
+    XFRMInterfaceName: xfrmi
+    XFRMInterfaceID: 1
+
+    GTPBindAddress: 127.0.0.33
+
+    FQDN: tngf.free5gc.org
+
+    PrivateKey: cert/tngf.key
+    CertificateAuthority: cert/tngf.pem
+    Certificate: cert/tngf.pem
+    RadiusSecret: free5gctngf
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+webui:
+  info:
+    version: 1.0.3
+    description: WebUI initial local configuration
+
+  configuration:
+    mongodb:
+      name: free5gc
+      url: mongodb://localhost:27017
+    nrfUri: http://127.0.0.10:8000
+    # browser-facing web server; not changed by global.sbiScheme
+    webServer:
+      scheme: http
+      ipv4Address: 0.0.0.0
+      port: 5000
+    billingServer:
+      enable: true
+      hostIPv4: 127.0.0.1
+      listenPort: 2121
+      portRange:
+        start: 2123
+        end: 2130
+      basePath: /tmp/webconsole
+      port: 2122
+      cert:
+        pem: cert/chf.pem
+        key: cert/chf.key
+
+  logger:
+    enable: true
+    level: info
+    reportCaller: false
+
+# More instances of an NF: add a block named <nf><n> (amf2, upf2, ...). It
+# extends the <nf> block above, so write only what differs; the generator
+# writes config/<nf>cfg<n>.yaml. For example:
+#
+# amf2:
+#   configuration:
+#     amfName: AMF2
+#     ngapIpList:
+#       - 127.0.0.50
+#     sbi:
+#       registerIPv4: 127.0.0.19
+#       bindingIPv4: 127.0.0.19
+#     servedGuamiList:
+#       - plmnId:
+#           mcc: 208
+#           mnc: 93
+#         amfId: cafe01
+#
+# upf2:
+#   pfcp:
+#     addr: 127.0.0.9
+#     nodeID: 127.0.0.9
+#   gtpu:
+#     ifList:
+#       - addr: 127.0.0.9
+#         type: N3
