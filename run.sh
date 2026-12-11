@@ -9,10 +9,7 @@ TNGF_ENABLE=0
 BSF_ENABLE=0
 SCP_ENABLE=0
 
-# cfg-generator renders config/<nf>cfg.yaml from the global config before any
-# NF starts. Override the input with: GLOBAL_CONFIG=/path/to/file ./run.sh
-# Refuse to start when a global value cannot reach an NF (e.g. slices absent
-# from NSSF configuration); no config files are written in that case.
+# Override the input with: GLOBAL_CONFIG=/path/to/file ./run.sh
 CFG_GENERATOR="./bin/cfg-generator"
 GLOBAL_CONFIG="${GLOBAL_CONFIG:-./config/global-config.yaml}"
 CONFIG_DIR="./config"

@@ -42,9 +42,6 @@ type Adapter[T any] interface {
 	NF() NFName
 	// FileName is the output file name, e.g. "amfcfg.yaml".
 	FileName() string
-	// Apply writes the provided global values into cfg and records every
-	// field it actually changes. It must not touch fields the global block
-	// does not provide.
 	Apply(g *global.Global, cfg *T, r *Recorder) error
 	// Validate checks that cfg is acceptable to the NF.
 	Validate(cfg *T) error

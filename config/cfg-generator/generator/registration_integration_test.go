@@ -27,7 +27,7 @@ func TestIntegrationRegistrationSettingsReachNFLoaders(t *testing.T) {
 	assert.Empty(t, res.NotApplied)
 	pcf, err := pcffactory.ReadConfig(filepath.Join(out, "pcfcfg.yaml"))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"ims"}, pcf.GetDnnList())
+	assert.Equal(t, []string{"free5gc", "ims"}, pcf.GetDnnList())
 	bsf, err := bsffactory.ReadConfig(filepath.Join(out, "bsfcfg.yaml"))
 	require.NoError(t, err)
 	assert.Equal(t, []models.PlmnId{{Mcc: "001", Mnc: "01"}}, bsf.GetPlmnList())

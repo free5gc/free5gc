@@ -141,7 +141,6 @@ pcf:
 # global values only; test/ changes registerIPv4 for TestSCP
 udm: {}
 
-# global values only
 nssf: {}
 
 # global values only; test/ changes registerIPv4 for TestSCP

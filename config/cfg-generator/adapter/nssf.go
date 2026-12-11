@@ -33,7 +33,7 @@ import (
 //   - nrf:  nrfUri; nsiList[*].nsiInformationList[*].nrfId and
 //     amfSetList[*].nrfAmfSet are rewritten only when they start with the
 //     original nrfUri (other NRFs, e.g. localhost:8084, are kept).
-//   - nrfCertPem, sbiScheme, logger, timeouts: see applyCommon
+//   - nrfCertPem, logger, timeouts: see applyCommon
 //
 // Without an AMF anchor the home PLMN falls back to the single PLMN of
 // supportedPlmnList and slices are reported as not applied.

@@ -95,7 +95,6 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// reportIssues prints not-applied global values to stderr.
 func reportIssues(stderr io.Writer, res *generator.Result) {
 	for _, n := range res.NotApplied {
 		_, _ = fmt.Fprintln(stderr, "[not applied] "+n.String())

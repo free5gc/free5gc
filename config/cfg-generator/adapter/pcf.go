@@ -10,16 +10,19 @@ import (
 
 // PCFAdapter applies global fields to pcfcfg.yaml.
 //
-//   - dnnList: configuration.dnnList controls NRF registration capabilities.
+//   - dnnList: configuration.dnnList controls NRF registration. With an AMF
+//     anchor, configured DNNs follow the shared mapping and PCF-only DNNs are kept.
 //   - nrf, nrfCertPem, sbiScheme, mongodb, logger, timeouts: see applyCommon
-type PCFAdapter struct{}
+type PCFAdapter struct {
+	Anchor *SliceAnchor
+}
 
 var _ Adapter[pcffactory.Config] = PCFAdapter{}
 
 func (PCFAdapter) NF() NFName       { return PCF }
 func (PCFAdapter) FileName() string { return "pcfcfg.yaml" }
 
-func (PCFAdapter) Apply(g *global.Global, cfg *pcffactory.Config, r *Recorder) error {
+func (p PCFAdapter) Apply(g *global.Global, cfg *pcffactory.Config, r *Recorder) error {
 	if g == nil {
 		return nil
 	}
@@ -28,10 +31,21 @@ func (PCFAdapter) Apply(g *global.Global, cfg *pcffactory.Config, r *Recorder) e
 		return errMissingConfiguration
 	}
 
-	if g.Dnns != nil && !slices.Equal(c.DnnList, g.Dnns) {
+	dnns := g.Dnns
+	if len(g.Dnns) > 0 && len(c.DnnList) > 0 && p.Anchor != nil && len(p.Anchor.Dnns) == len(g.Dnns) {
+		var mapped distinct[string]
+		for _, dnn := range c.DnnList {
+			if i := slices.Index(p.Anchor.Dnns, dnn); i >= 0 {
+				dnn = g.Dnns[i]
+			}
+			mapped.add(dnn)
+		}
+		dnns = mapped.order
+	}
+	if dnns != nil && !slices.Equal(c.DnnList, dnns) {
 		r.Changes = append(r.Changes, Change{NF: PCF, Path: "dnnList",
-			Old: fmt.Sprint(c.DnnList), New: fmt.Sprint(g.Dnns)})
-		c.DnnList = slices.Clone(g.Dnns)
+			Old: fmt.Sprint(c.DnnList), New: fmt.Sprint(dnns)})
+		c.DnnList = slices.Clone(dnns)
 	}
 
 	f := commonFields{

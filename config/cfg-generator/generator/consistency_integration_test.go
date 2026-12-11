@@ -3,6 +3,7 @@ package generator_test
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -51,11 +52,14 @@ type expectation struct {
 	// UpfURI is the literal SCP upfUri when the UPF block has no EES address
 	// to derive it from; empty when it is derived.
 	UpfURI string
+	// PCFOnlyDNNs are NRF registration capabilities outside the SMF topology.
+	PCFOnlyDNNs []string
 }
 
 var (
 	defaultExpect = expectation{
-		AMFToAN: map[string]string{"127.0.0.18": "127.0.0.18"},
+		AMFToAN:     map[string]string{"127.0.0.18": "127.0.0.18"},
+		PCFOnlyDNNs: []string{"free5gc"},
 	}
 	// test.sh: the gNBs reach the AMF on 127.0.0.1, N3IWF/TNGF are inside the
 	// UPFns network namespace and use the AMF's 10.200.200.1 address; the UPF
@@ -65,6 +69,7 @@ var (
 		AMFToAN:        map[string]string{"127.0.0.1": "10.200.200.1"},
 		UncoveredPools: []string{"internet 10.61.0.0/16"},
 		UpfURI:         "http://127.0.0.8:8000",
+		PCFOnlyDNNs:    []string{"free5gc"},
 	}
 )
 
@@ -184,7 +189,7 @@ func checkConsistency(o outputs, exp expectation) problems {
 	checkUserPlane(&p, o, exp)
 	checkNrfURIs(&p, o)
 	checkSCPURIs(&p, o, exp)
-	checkSlicesAndDnns(&p, o)
+	checkSlicesAndDnns(&p, o, exp)
 	checkPLMN(&p, o)
 	return p
 }
@@ -349,7 +354,7 @@ func checkSCPURIs(p *problems, o outputs, exp expectation) {
 }
 
 // Slices (AMF is the reference) and DNNs across AMF, SMF, UPF, NSSF, N3IWF, TNGF.
-func checkSlicesAndDnns(p *problems, o outputs) {
+func checkSlicesAndDnns(p *problems, o outputs, exp expectation) {
 	amf := o.AMF.Configuration
 	var want []string
 	for _, s := range amf.PlmnSupportList[0].SNssaiList {
@@ -439,7 +444,7 @@ func checkSlicesAndDnns(p *problems, o outputs) {
 		}
 	}
 	for _, dnn := range o.PCF.Configuration.DnnList {
-		if !smfDnns[dnn] {
+		if !smfDnns[dnn] && !slices.Contains(exp.PCFOnlyDNNs, dnn) {
 			p.addf("pcf dnnList %s is not served by smf snssaiInfos", dnn)
 		}
 	}
@@ -509,6 +514,7 @@ func checkPLMN(p *problems, o outputs) {
 func TestIntegrationConsistencyDefault(t *testing.T) {
 	o := generateDefault(t)
 	assert.Empty(t, checkConsistency(o, defaultExpect))
+	assert.Equal(t, []string{"free5gc", "internet"}, o.PCF.GetDnnList())
 
 	assert.Equal(t, []string{"127.0.0.18"}, o.AMF.Configuration.NgapIpList)
 	assert.Equal(t, "127.0.0.8", o.UPF.Pfcp.Addr)
@@ -522,6 +528,7 @@ func TestIntegrationConsistencyDefault(t *testing.T) {
 func TestIntegrationConsistencyTestOverlay(t *testing.T) {
 	o := generateTest(t)
 	assert.Empty(t, checkConsistency(o, testExpect))
+	assert.Equal(t, []string{"free5gc", "internet"}, o.PCF.GetDnnList())
 
 	assert.Equal(t, []string{"127.0.0.1"}, o.AMF.Configuration.NgapIpList)
 	assert.Equal(t, "10.200.200.1", o.N3IWF.Configuration.AMFSCTPAddresses[0].IPAddresses[0])

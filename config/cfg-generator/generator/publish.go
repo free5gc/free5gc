@@ -36,8 +36,7 @@ func BackupName(name string, t time.Time) string {
 //     target with the marker is simply replaced.
 //  3. The temporary directory is removed.
 //
-// If step 1 fails, outDir is left untouched. If step 2 fails part-way, the
-// error lists which files were already published.
+// If publishing fails part-way, the error lists which files were already published.
 func Publish(outDir string, files []File, now time.Time) error {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return err

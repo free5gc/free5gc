@@ -1,6 +1,5 @@
 // Package global defines the user-facing global configuration block and its
-// validation. Values provided here are applied to every NF config by the
-// per-NF adapters; nil fields mean "not provided, keep the NF value".
+// validation.
 package global
 
 import (
@@ -31,19 +30,16 @@ type Global struct {
 	Snssais []models.Snssai `yaml:"snssaiList,omitempty"`
 	// Dnns are the data network names, applied by value mapping like Snssais.
 	Dnns []string `yaml:"dnnList,omitempty"`
-	// Nrf is the NRF SBI endpoint; NFs get it as nrfUri.
 	Nrf *NrfRef `yaml:"nrf,omitempty"`
 	// NrfCertPem is the NRF certificate path; NFs that verify the NRF get it as
 	// nrfCertPem. It is not read from YAML: the generator derives it from the
 	// nrf block's configuration.sbi.cert.pem, so the path is written once.
 	NrfCertPem *string `yaml:"-"`
-	// SbiScheme is the SBI scheme of every NF: "http" or "https".
 	SbiScheme *string `yaml:"sbiScheme,omitempty"`
 	// MongoDB overrides the database of every NF that has one, field by field.
 	MongoDB *MongoDB `yaml:"mongodb,omitempty"`
 	// Logger overrides the logger block of every NF, field by field.
 	Logger *Logger `yaml:"logger,omitempty"`
-	// Timeouts overrides the SBI timeouts of every NF, field by field.
 	Timeouts *Timeouts `yaml:"timeouts,omitempty"`
 }
 

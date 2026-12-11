@@ -217,10 +217,7 @@ func TestIntegrationAllNFsWithoutGlobal(t *testing.T) {
 	compareAll(t, orig, decodeAll(t, out))
 }
 
-// TestIntegrationAllNFsFullGlobal applies every global field to every NF and compares
-// the output with an expectation built by hand from the input. The
-// expectation independently encodes the mapping in each adapter's doc
-// comment; it does not reuse adapter code.
+// The expected configs are built from the input using the adapter field mappings.
 func TestIntegrationAllNFsFullGlobal(t *testing.T) {
 	out := t.TempDir()
 	res, err := run(t, writeAllInput(t, fullGlobalAll), out)
@@ -294,7 +291,7 @@ func TestIntegrationAllNFsFullGlobal(t *testing.T) {
 	w.UDR.Logger.Level, w.UDR.Logger.Enable, w.UDR.Logger.ReportCaller = "debug", false, true
 
 	pc := w.PCF.Configuration
-	pc.DnnList = []string{"ims"}
+	pc.DnnList = []string{"free5gc", "ims"}
 	pc.NrfUri, pc.Sbi.Scheme, pc.IdleTimeout = nrfURI, "https", &idle
 	pc.NrfCertPem = certPem
 	pc.ReadIdleTimeout, pc.PingTimeout = &readIdle, &ping
@@ -543,7 +540,7 @@ const fullGlobalForeignNRF = `global:
   timeouts: {idle: 30s}`
 
 // TestIntegrationAMFSMFForeignNRF keeps what TestIntegrationAllNFsFullGlobal
-// (every field of every NF) does not cover: an input with only the AMF and
+// does not cover: an input with only the AMF and
 // SMF blocks and a global NRF that no NRF block backs, the exact change
 // count, and the leading zeros in the file text.
 func TestIntegrationAMFSMFForeignNRF(t *testing.T) {

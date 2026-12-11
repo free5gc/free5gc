@@ -197,7 +197,7 @@ func bind(nf string, cfg any, anchor *adapter.SliceAnchor, scp *adapter.SCPAncho
 	case "udr":
 		return bindAs[udrfactory.Config](adapter.UDRAdapter{}, cfg, own)
 	case "pcf":
-		return bindAs[pcffactory.Config](adapter.PCFAdapter{}, cfg, own)
+		return bindAs[pcffactory.Config](adapter.PCFAdapter{Anchor: anchor}, cfg, own)
 	case "udm":
 		return bindAs[udmfactory.Config](adapter.UDMAdapter{}, cfg, own)
 	case "nssf":

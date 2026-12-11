@@ -126,7 +126,6 @@ func Run(opts Options) (*Result, error) {
 	return res, nil
 }
 
-// withSuffix inserts suffix before the ".yaml" extension of name.
 func withSuffix(name, suffix string) string {
 	return strings.TrimSuffix(name, ".yaml") + suffix + ".yaml"
 }
