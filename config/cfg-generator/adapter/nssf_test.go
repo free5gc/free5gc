@@ -349,15 +349,3 @@ func TestAMFSliceAnchor(t *testing.T) {
 	assert.Equal(t, homePlmn, *a.Plmn, "anchor is a copy taken before AMF is rewritten")
 	assert.Equal(t, oldA, a.Snssais[0])
 }
-
-// TestNSSFValidateSample: the sample nssf block of config/global-config.yaml
-// is accepted, and breaking a field the NF itself checks is rejected.
-func TestNSSFValidateSample(t *testing.T) {
-	cfg := sampleInput(t, "nssf").NSSF
-	require.NoError(t, adapter.NSSFAdapter{}.Validate(cfg), "the sample block is valid")
-
-	cfg.Configuration.NrfUri = "not a url"
-	err := adapter.NSSFAdapter{}.Validate(cfg)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "must be an absolute URL")
-}

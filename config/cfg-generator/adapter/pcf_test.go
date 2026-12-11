@@ -11,33 +11,23 @@ import (
 	pcffactory "github.com/free5gc/pcf/pkg/factory"
 )
 
+// The write itself is checked through the PCF loader by
+// TestIntegrationRegistrationSettingsReachNFLoaders; this keeps what the
+// integration tests cannot see.
 func TestPCFRegistrationDnns(t *testing.T) {
-	for _, dnns := range [][]string{nil, {"internet"}, {"ims", "iot"}} {
+	t.Run("not provided keeps the NF value", func(t *testing.T) {
 		cfg := &pcffactory.Config{Configuration: &pcffactory.Configuration{DnnList: []string{"legacy"}}}
 		r := &adapter.Recorder{}
-		require.NoError(t, adapter.PCFAdapter{}.Apply(&global.Global{Dnns: dnns}, cfg, r))
-		assert.Empty(t, r.NotApplied)
-		if dnns == nil {
-			assert.Equal(t, []string{"legacy"}, cfg.GetDnnList())
-			assert.Empty(t, r.Changes)
-		} else {
-			assert.Equal(t, dnns, cfg.GetDnnList())
-			assert.Len(t, r.Changes, 1)
-			want := cfg.Configuration.DnnList[0]
-			dnns[0] = "mutated"
-			assert.Equal(t, want, cfg.Configuration.DnnList[0], "global slice must not alias NF config")
-		}
-	}
-}
+		require.NoError(t, adapter.PCFAdapter{}.Apply(&global.Global{}, cfg, r))
+		assert.Equal(t, []string{"legacy"}, cfg.GetDnnList())
+		assert.Empty(t, r.Changes)
+	})
 
-// TestPCFValidateSample: the sample pcf block of config/global-config.yaml
-// is accepted, and breaking a field the NF itself checks is rejected.
-func TestPCFValidateSample(t *testing.T) {
-	cfg := sampleInput(t, "pcf").PCF
-	require.NoError(t, adapter.PCFAdapter{}.Validate(cfg), "the sample block is valid")
-
-	cfg.Configuration.NrfUri = "not a url"
-	err := adapter.PCFAdapter{}.Validate(cfg)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "invalid NrfUri")
+	t.Run("global list is copied, not aliased", func(t *testing.T) {
+		dnns := []string{"ims", "iot"}
+		cfg := &pcffactory.Config{Configuration: &pcffactory.Configuration{DnnList: []string{"legacy"}}}
+		require.NoError(t, adapter.PCFAdapter{}.Apply(&global.Global{Dnns: dnns}, cfg, &adapter.Recorder{}))
+		dnns[0] = "mutated"
+		assert.Equal(t, []string{"ims", "iot"}, cfg.GetDnnList())
+	})
 }

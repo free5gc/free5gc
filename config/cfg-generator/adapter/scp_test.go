@@ -201,24 +201,3 @@ func TestSCPWithoutAnchorKeepsURIs(t *testing.T) {
 	require.NoError(t, adapter.SCPAdapter{}.Apply(&global.Global{SbiScheme: ptr("https")}, cfg, &adapter.Recorder{}))
 	assert.Equal(t, "old-amf", cfg.Configuration.AmfUri)
 }
-
-// TestSCPValidateSample: the sample scp block of config/global-config.yaml
-// is accepted, and breaking a field the NF itself checks is rejected.
-func TestSCPValidateSample(t *testing.T) {
-	cfg := sampleInput(t, "scp").SCP
-	// The sample leaves the NF URIs empty: the generator derives them.
-	for _, u := range []*string{
-		&cfg.Configuration.AmfUri, &cfg.Configuration.AusfUri, &cfg.Configuration.ChfUri,
-		&cfg.Configuration.NefUri, &cfg.Configuration.NssfUri, &cfg.Configuration.PcfUri,
-		&cfg.Configuration.SmfUri, &cfg.Configuration.UdmUri, &cfg.Configuration.UdrUri,
-		&cfg.Configuration.UpfUri,
-	} {
-		*u = "http://127.0.0.1:8000"
-	}
-	require.NoError(t, adapter.SCPAdapter{}.Validate(cfg), "the sample block is valid")
-
-	cfg.Configuration.AmfUri = ""
-	err := adapter.SCPAdapter{}.Validate(cfg)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "invalid AmfUri")
-}

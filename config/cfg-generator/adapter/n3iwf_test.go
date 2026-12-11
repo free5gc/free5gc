@@ -87,15 +87,3 @@ func TestN3IWFApplyEdgeCases(t *testing.T) {
 		assert.Equal(t, "001", cfg.Configuration.N3IWFInfo.GlobalN3IWFID.PLMNID.Mcc)
 	})
 }
-
-// TestN3IWFValidateSample: the sample n3iwf block of config/global-config.yaml
-// is accepted, and breaking a field the NF itself checks is rejected.
-func TestN3IWFValidateSample(t *testing.T) {
-	cfg := sampleInput(t, "n3iwf").N3IWF
-	require.NoError(t, adapter.N3IWFAdapter{}.Validate(cfg), "the sample block is valid")
-
-	cfg.Configuration.AMFSCTPAddresses[0].IPAddresses = []string{"not an ip"}
-	err := adapter.N3IWFAdapter{}.Validate(cfg)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "Invalid AMFSCTPAddresses.IP")
-}

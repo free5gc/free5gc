@@ -12,23 +12,15 @@ import (
 	"github.com/free5gc/openapi/models"
 )
 
-func TestBSFRegistrationPlmns(t *testing.T) {
-	for _, plmn := range []*models.PlmnId{nil, {Mcc: "208", Mnc: "93"}, {Mcc: "001", Mnc: "01"}} {
-		original := []models.PlmnId{{Mcc: "999", Mnc: "99"}}
-		cfg := &bsffactory.Config{Configuration: &bsffactory.Configuration{PlmnList: original}}
-		r := &adapter.Recorder{}
-		require.NoError(t, adapter.BSFAdapter{}.Apply(&global.Global{Plmn: plmn}, cfg, r))
-		assert.Empty(t, r.NotApplied)
-		if plmn == nil {
-			assert.Equal(t, original, cfg.GetPlmnList())
-			assert.Empty(t, r.Changes)
-		} else {
-			assert.Equal(t, []models.PlmnId{*plmn}, cfg.GetPlmnList())
-			assert.Len(t, r.Changes, 1)
-			plmn.Mcc = "mutated"
-			assert.NotEqual(t, plmn.Mcc, cfg.Configuration.PlmnList[0].Mcc)
-		}
-	}
+// The write itself is checked through the BSF loader by
+// TestIntegrationRegistrationSettingsReachNFLoaders.
+func TestBSFRegistrationPlmnsNotProvided(t *testing.T) {
+	original := []models.PlmnId{{Mcc: "999", Mnc: "99"}}
+	cfg := &bsffactory.Config{Configuration: &bsffactory.Configuration{PlmnList: original}}
+	r := &adapter.Recorder{}
+	require.NoError(t, adapter.BSFAdapter{}.Apply(&global.Global{}, cfg, r))
+	assert.Equal(t, original, cfg.GetPlmnList())
+	assert.Empty(t, r.Changes)
 }
 
 func validBSF() *bsffactory.Config {

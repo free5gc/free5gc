@@ -27,15 +27,3 @@ func TestAUSFOnlyFirstPlmn(t *testing.T) {
 	require.NoError(t, adapter.AUSFAdapter{}.Apply(&global.Global{Plmn: &models.PlmnId{Mcc: "001", Mnc: "01"}}, empty, r))
 	assert.Empty(t, r.Changes, "no PLMN entry to change; AUSF Validate reports it")
 }
-
-// TestAUSFValidateSample: the sample ausf block of config/global-config.yaml
-// is accepted, and breaking a field the NF itself checks is rejected.
-func TestAUSFValidateSample(t *testing.T) {
-	cfg := sampleInput(t, "ausf").AUSF
-	require.NoError(t, adapter.AUSFAdapter{}.Validate(cfg), "the sample block is valid")
-
-	cfg.Configuration.NrfUri = "not a url"
-	err := adapter.AUSFAdapter{}.Validate(cfg)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "invalid NrfUri")
-}

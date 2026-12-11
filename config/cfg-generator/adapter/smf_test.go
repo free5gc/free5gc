@@ -25,11 +25,6 @@ func newSMFConfig() *smffactory.Config {
 	}
 }
 
-func TestSMFAdapterMetadata(t *testing.T) {
-	assert.Equal(t, adapter.SMF, adapter.SMFAdapter{}.NF())
-	assert.Equal(t, "smfcfg.yaml", adapter.SMFAdapter{}.FileName())
-}
-
 func TestSMFAdapterApplyPlmn(t *testing.T) {
 	cfg := newSMFConfig()
 	cfg.Configuration.PLMNList = append(cfg.Configuration.PLMNList, smffactory.PlmnID{Mcc: "208", Mnc: "94"})

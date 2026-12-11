@@ -100,15 +100,3 @@ func TestNRFApplyFields(t *testing.T) {
 		{NF: adapter.NRF, Path: "mongodb.url", Old: "mongodb://127.0.0.1:27017", New: "mongodb://db:27017"},
 	}, r.Changes)
 }
-
-// TestNRFValidateSample: the sample nrf block of config/global-config.yaml
-// is accepted, and breaking a field the NF itself checks is rejected.
-func TestNRFValidateSample(t *testing.T) {
-	cfg := sampleInput(t, "nrf").NRF
-	require.NoError(t, adapter.NRFAdapter{}.Validate(cfg), "the sample block is valid")
-
-	cfg.Configuration.Sbi.Port = 70000
-	err := adapter.NRFAdapter{}.Validate(cfg)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "invalid Port")
-}

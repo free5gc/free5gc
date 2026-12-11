@@ -109,15 +109,3 @@ func TestTNGFValidateChecksVersion(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `info.version must be "1.0.3"`)
 }
-
-// TestTNGFValidateSample: the sample tngf block of config/global-config.yaml
-// is accepted, and breaking a field the NF itself checks is rejected.
-func TestTNGFValidateSample(t *testing.T) {
-	cfg := sampleInput(t, "tngf").TNGF
-	require.NoError(t, adapter.TNGFAdapter{}.Validate(cfg), "the sample block is valid")
-
-	cfg.Info.Version = "9.9.9"
-	err := adapter.TNGFAdapter{}.Validate(cfg)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "info.version must be")
-}

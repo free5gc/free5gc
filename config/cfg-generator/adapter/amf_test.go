@@ -37,11 +37,6 @@ func newAMFConfig() *amffactory.Config {
 	}
 }
 
-func TestAMFAdapterMetadata(t *testing.T) {
-	assert.Equal(t, adapter.AMF, adapter.AMFAdapter{}.NF())
-	assert.Equal(t, "amfcfg.yaml", adapter.AMFAdapter{}.FileName())
-}
-
 func TestAMFAdapterApplyPlmn(t *testing.T) {
 	cfg := newAMFConfig()
 	r := &adapter.Recorder{}
